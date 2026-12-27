@@ -1,305 +1,219 @@
-// features/roadmap/CreateRoadmapFlowClient.tsx
-// Separated client-side ReactFlow component for roadmap creation
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-
+import { useRouter } from 'next/router';
 import ReactFlow, {
-  ReactFlowProvider,
   addEdge,
-  useNodesState,
-  useEdgesState,
-  Controls,
   Background,
-  Panel,
-  Connection,
-  Edge,
-  Node,
-  MiniMap,
+  Controls,
+  ReactFlowProvider,
   SelectionMode,
+  useEdgesState,
+  useNodesState,
+  useReactFlow,
+  type Connection,
+  type Edge,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-
+import { ArrowLeft, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import type { RoadmapCourseCandidate } from '@/features/course-catalog/roadmap';
 import CourseNode from '@/features/roadmap/CourseNode';
 import { RoadmapSidebar } from '@/features/roadmap/RoadmapSidebar';
-import { CourseNodeData } from '@/features/roadmap/types';
-import { Button } from '@/components/ui/button';
-import { ArrowLeft, Save, Download } from 'lucide-react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import type { CourseNodeData } from '@/features/roadmap/types';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
+import { loadRoadmap, newRoadmapId, saveRoadmap } from './saved-roadmaps';
 
-const nodeTypes = {
-  course: CourseNode,
-};
+const nodeTypes = { course: CourseNode };
+const edgeOptions = { type: 'smoothstep', style: { stroke: '#1F46B4', strokeWidth: 1.5 } } as const;
 
-const DEFAULT_EDGE_OPTIONS = { type: 'smoothstep', animated: false } as const;
-
-export const CreateRoadmapFlow = () => {
-  const reactFlowWrapper = useRef<HTMLDivElement>(null);
-  const [nodes, setNodes, onNodesChange] = useNodesState([]);
+function CreateRoadmapFlow() {
+  const router = useRouter();
+  const savedId = typeof router.query.saved === 'string' ? router.query.saved : null;
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+  const canvas = useRef<HTMLDivElement>(null);
+  const { screenToFlowPosition, fitView } = useReactFlow();
+  const [nodes, setNodes, onNodesChange] = useNodesState<CourseNodeData>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-  const [reactFlowInstance, setReactFlowInstance] = useState<any>(null);
+  const [name, setName] = useState('');
+  const [listOpen, setListOpen] = useState(false);
+  const [message, setMessage] = useState('');
 
-  // Save/Load state
-  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
-  const [saveName, setSaveName] = useState('');
-  const [savedRoadmaps, setSavedRoadmaps] = useState<
-    Array<{
-      id: string;
-      name: string;
-      timestamp: number;
-      nodes: Node[];
-      edges: Edge[];
-    }>
-  >([]);
+  const openId = useRef<string | null>(null);
+  useEffect(() => {
+    // 방금 여기서 저장한 것이면 다시 불러와 화면을 움직이지 않는다.
+    if (!savedId || savedId === openId.current) return;
+    openId.current = savedId;
+    const saved = loadRoadmap(savedId);
+    if (!saved) return;
+    setName(saved.name);
+    setNodes(saved.nodes);
+    setEdges(saved.edges);
+    requestAnimationFrame(() => fitView({ padding: 0.2, maxZoom: 1 }));
+  }, [fitView, savedId, setEdges, setNodes]);
 
-  // Load saved roadmaps from localStorage on mount
-  React.useEffect(() => {
-    const loadSavedRoadmaps = () => {
-      const keys = Object.keys(localStorage).filter((key) => key.startsWith('roadmap-save-'));
-      const maps = keys
-        .map((key) => {
-          try {
-            return JSON.parse(localStorage.getItem(key) || '');
-          } catch {
-            return null;
-          }
-        })
-        .filter(Boolean);
-      setSavedRoadmaps(maps.sort((a, b) => b.timestamp - a.timestamp));
-    };
-    loadSavedRoadmaps();
-  }, []);
+  const handleSave = () => {
+    const id = savedId ?? newRoadmapId();
+    try {
+      saveRoadmap({ id, name: name.trim() || '이름 없는 로드맵', timestamp: Date.now(), nodes, edges });
+      setMessage('저장했어요');
+    } catch {
+      setMessage('저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.');
+      return;
+    }
+    if (!savedId) {
+      openId.current = id;
+      void router.replace({ pathname: router.pathname, query: { saved: id } }, undefined, { shallow: true });
+    }
+  };
+  // 고친 뒤에는 '저장했어요'가 남아 있지 않게 한다.
+  useEffect(() => {
+    if (!message) return;
+    const timeout = window.setTimeout(() => setMessage(''), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [message]);
 
-  const handleSave = useCallback(() => {
-    if (!saveName.trim()) return;
-
-    const saveData = {
-      id: `roadmap-save-${Date.now()}`,
-      name: saveName,
-      timestamp: Date.now(),
-      nodes,
-      edges,
-    };
-
-    localStorage.setItem(saveData.id, JSON.stringify(saveData));
-    setSavedRoadmaps((prev) => [saveData, ...prev].sort((a, b) => b.timestamp - a.timestamp));
-    setSaveDialogOpen(false);
-    setSaveName('');
-  }, [saveName, nodes, edges]);
-
-  const handleLoad = useCallback(
-    (savedData: (typeof savedRoadmaps)[0]) => {
-      if (nodes.length > 0 || edges.length > 0) {
-        if (!confirm('현재 작업 중인 내용이 있습니다. 불러오시겠습니까?')) {
-          return;
-        }
-      }
-      setNodes(savedData.nodes);
-      setEdges(savedData.edges);
-    },
-    [nodes, edges, setNodes, setEdges],
+  const place = useCallback(
+    (course: RoadmapCourseCandidate, position: { x: number; y: number }) =>
+      setNodes((current) =>
+        current.concat({
+          id: `node-${course.courseId}-${Date.now()}`,
+          type: 'course',
+          position,
+          data: {
+            label: course.displayTitleKo,
+            credits: course.creditHours,
+            courseCode: course.primaryCourseCode,
+            category: '전공',
+            status: 'AVAILABLE',
+          },
+        }),
+      ),
+    [setNodes],
   );
 
-  const handleDelete = useCallback((id: string) => {
-    if (confirm('이 로드맵을 삭제하시겠습니까?')) {
-      localStorage.removeItem(id);
-      setSavedRoadmaps((prev) => prev.filter((item) => item.id !== id));
-    }
-  }, []);
+  const addToView = (course: RoadmapCourseCandidate) => {
+    const box = canvas.current?.getBoundingClientRect();
+    if (!box) return;
+    // 누를 때마다 겹치지 않게 아래로, 다섯 개마다 옆줄로 놓는다.
+    const column = Math.floor(nodes.length / 5) % 4;
+    const row = nodes.length % 5;
+    const origin = screenToFlowPosition({ x: box.left + 32, y: box.top + 32 });
+    place(course, { x: origin.x + column * 250, y: origin.y + row * 100 });
+  };
 
-  const handleClearAll = useCallback(() => {
-    if (confirm('모든 저장된 로드맵을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.')) {
-      savedRoadmaps.forEach((item) => localStorage.removeItem(item.id));
-      setSavedRoadmaps([]);
-    }
-  }, [savedRoadmaps]);
-
-  const handleExport = useCallback(() => {
-    const exportData = {
-      nodes,
-      edges,
-      timestamp: Date.now(),
-    };
-
-    const jsonString = JSON.stringify(exportData, null, 2);
-    const blob = new Blob([jsonString], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `my-roadmap-${Date.now()}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }, [nodes, edges]);
-
-  const onConnect = useCallback((params: Connection | Edge) => setEdges((eds) => addEdge(params, eds)), [setEdges]);
-
-  const onDragOver = useCallback((event: React.DragEvent) => {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-  }, []);
-
-  const onDrop = useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault();
-
-      if (!reactFlowWrapper.current || !reactFlowInstance) {
-        return;
-      }
-
-      const reactFlowBounds = reactFlowWrapper.current.getBoundingClientRect();
-      const courseDataString = event.dataTransfer.getData('application/reactflow/course');
-
-      if (!courseDataString) return;
-
-      const courseData: RoadmapCourseCandidate = JSON.parse(courseDataString);
-
-      const position = reactFlowInstance.project({
-        x: event.clientX - reactFlowBounds.left,
-        y: event.clientY - reactFlowBounds.top,
-      });
-
-      const newNode: Node<CourseNodeData> = {
-        id: `node-${courseData.courseId}-${Date.now()}`,
-        type: 'course',
-        position,
-        data: {
-          ...courseData,
-          label: courseData.displayTitleKo,
-          credits: courseData.creditHours,
-          courseCode: courseData.primaryCourseCode,
-          category: '전공',
-          status: 'AVAILABLE',
-        },
-      };
-
-      setNodes((nds) => nds.concat(newNode));
-    },
-    [reactFlowInstance, setNodes],
+  const onConnect = useCallback(
+    (connection: Connection | Edge) => setEdges((current) => addEdge(connection, current)),
+    [setEdges],
   );
 
   return (
-    <div className="flex h-full w-full overflow-hidden">
-      <RoadmapSidebar
-        savedRoadmaps={savedRoadmaps}
-        onLoad={handleLoad}
-        onDelete={handleDelete}
-        onClearAll={handleClearAll}
-      />
-      <div className="relative h-full flex-1" ref={reactFlowWrapper}>
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
-          onInit={setReactFlowInstance}
-          onDrop={onDrop}
-          onDragOver={onDragOver}
-          nodeTypes={nodeTypes}
-          fitView
-          className="bg-slate-50"
-          defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
-          deleteKeyCode={['Backspace', 'Delete']}
-          selectionOnDrag={true}
-          panOnDrag={[1, 2]}
-          selectionMode={SelectionMode.Partial}
-        >
-          <Background gap={20} color="#e2e8f0" />
-          <Controls className="fill-white" />
-          <MiniMap className="rounded-lg border shadow-sm" />
-
-          <Panel position="top-left" className="flex items-center gap-2">
-            <Link href="/dashboard/roadmap">
-              <Button variant="outline" size="sm" className="bg-white">
-                <ArrowLeft className="mr-1 h-4 w-4" />
-                뒤로가기
-              </Button>
-            </Link>
-            <Button
-              variant="default"
-              size="sm"
-              className="bg-blue-600 hover:bg-blue-700"
-              onClick={() => setSaveDialogOpen(true)}
-              disabled={nodes.length === 0}
-            >
-              <Save className="mr-1 h-4 w-4" />
-              저장
+    <div className="flex h-full flex-col">
+      <header className="flex shrink-0 items-center gap-2 px-3 py-2 md:px-5 md:py-3">
+        <Button variant="ghost" size="icon" aria-label="로드맵 목록으로" asChild>
+          <Link href="/dashboard/roadmap">
+            <ArrowLeft aria-hidden="true" />
+          </Link>
+        </Button>
+        <Input
+          aria-label="로드맵 이름"
+          placeholder="로드맵 이름"
+          autoComplete="off"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          className="max-w-80 min-w-0 flex-1 font-bold"
+        />
+        <p role="status" className="text-muted-foreground ml-auto hidden text-sm sm:block">
+          {message}
+        </p>
+        <Button onClick={handleSave} disabled={nodes.length === 0} className="max-sm:ml-auto">
+          저장
+        </Button>
+      </header>
+      <div className="border-border flex min-h-0 flex-1 border-t">
+        {isDesktop && (
+          <aside aria-label="과목 목록" className="border-border w-80 shrink-0 border-r px-4 pt-4">
+            <RoadmapSidebar onAdd={addToView} />
+          </aside>
+        )}
+        <div className="relative min-w-0 flex-1" ref={canvas}>
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              const raw = event.dataTransfer.getData('application/reactflow/course');
+              if (raw) place(JSON.parse(raw), screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+            }}
+            nodeTypes={nodeTypes}
+            defaultEdgeOptions={edgeOptions}
+            deleteKeyCode={['Backspace', 'Delete']}
+            selectionOnDrag={isDesktop}
+            panOnDrag={isDesktop ? [1, 2] : true}
+            panOnScroll
+            selectionMode={SelectionMode.Partial}
+          >
+            <Background gap={24} color="#D5DBE8" />
+            <Controls showInteractive={false} position={isDesktop ? 'bottom-left' : 'top-right'} />
+          </ReactFlow>
+          {nodes.length === 0 && (
+            <p className="text-muted-foreground pointer-events-none absolute inset-0 flex items-center justify-center px-8 text-center">
+              과목을 골라 놓고, 양옆 점을 이어 순서를 그려 보세요.
+            </p>
+          )}
+          {!isDesktop && (
+            <Button className="absolute inset-x-3 bottom-3 z-10" onClick={() => setListOpen(true)}>
+              <Plus aria-hidden="true" />
+              과목 놓기
             </Button>
+          )}
+          {nodes.some((node) => node.selected) && (
             <Button
               variant="outline"
               size="sm"
-              className="bg-white"
-              onClick={handleExport}
-              disabled={nodes.length === 0}
+              className="absolute top-3 left-3 z-10"
+              onClick={() => {
+                const gone = new Set(nodes.filter((node) => node.selected).map((node) => node.id));
+                setNodes((current) => current.filter((node) => !gone.has(node.id)));
+                setEdges((current) => current.filter((edge) => !gone.has(edge.source) && !gone.has(edge.target)));
+              }}
             >
-              <Download className="mr-1 h-4 w-4" />
-              Export JSON
+              고른 과목 빼기
             </Button>
-          </Panel>
-
-          <Panel
-            position="top-right"
-            className="max-w-xs rounded-md border bg-white/90 p-3 text-xs shadow-sm backdrop-blur"
-          >
-            <p className="mb-1 font-semibold">나만의 로드맵 만들기</p>
-            <p>
-              왼쪽에서 과목을 드래그하여 캔버스에 놓으세요. 마우스로 드래그하여 선택, 휠로 팬, Backspace로 삭제할 수
-              있습니다.
-            </p>
-          </Panel>
-        </ReactFlow>
-
-        {/* Save Dialog */}
-        <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>로드맵 저장</DialogTitle>
-              <DialogDescription>로드맵에 이름을 지정하여 저장하세요.</DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label htmlFor="name">로드맵 이름</Label>
-                <Input
-                  id="name"
-                  value={saveName}
-                  onChange={(e) => setSaveName(e.target.value)}
-                  placeholder="예: 전기전자컴퓨터공학 로드맵"
-                  onKeyDown={(e) => e.key === 'Enter' && handleSave()}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setSaveDialogOpen(false)}>
-                취소
-              </Button>
-              <Button onClick={handleSave} disabled={!saveName.trim()}>
-                저장
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          )}
+        </div>
       </div>
+      {!isDesktop && (
+        <Sheet open={listOpen} onOpenChange={setListOpen}>
+          <SheetContent side="bottom" className="flex h-[80dvh] flex-col overflow-hidden" aria-describedby={undefined}>
+            <SheetTitle>과목 놓기</SheetTitle>
+            <div className="min-h-0 flex-1">
+              <RoadmapSidebar
+                onAdd={(course) => {
+                  addToView(course);
+                  setListOpen(false);
+                }}
+              />
+            </div>
+          </SheetContent>
+        </Sheet>
+      )}
     </div>
   );
-};
+}
 
-// Wrapper with ReactFlowProvider
-export const CreateRoadmapFlowWithProvider = () => (
-  <ReactFlowProvider>
-    <CreateRoadmapFlow />
-  </ReactFlowProvider>
-);
-
-export default CreateRoadmapFlowWithProvider;
+export default function CreateRoadmapFlowWithProvider() {
+  return (
+    <ReactFlowProvider>
+      <CreateRoadmapFlow />
+    </ReactFlowProvider>
+  );
+}

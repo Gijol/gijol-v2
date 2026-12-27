@@ -39,6 +39,9 @@ export interface GradCategoriesType {
 export interface GradStatusResponseType {
   graduationCategory: GradCategoriesType; // default는 2020년도
   totalCredits: number;
+  earnedCredits?: number;
+  /** 성적 미확정 과목의 학점. totalCredits에 포함되어 있다. */
+  inProgressCredits?: number;
   overallStatus: GraduationOverallStatus;
   totalSatisfied: boolean;
   catalogSelection?: GraduationCatalogSelectionSummary;
@@ -60,7 +63,9 @@ export interface GradStatusRequestBody {
   // TODO: 필요하면 여기 GPA, 재학학기 수, 전공/부전공 정보 등을 추가
   userMajor?: string; // 전공 prefix, e.g. 'EC', 'MC' 등
   userMinors?: string[]; // 부전공 prefix 리스트
-  minorDeclarationTerms?: MinorDeclarationTerms;
+  minorDeclarationTerms?: MinorDeclarationTerms; // 복수전공은 DM_EC 형태의 키를 쓴다
+  doubleMajors?: string[];
+  advancedMajor?: boolean;
 }
 
 // extractOverallStatus에서 쓰는 타입

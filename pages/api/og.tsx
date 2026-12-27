@@ -4,145 +4,72 @@ export const config = {
   runtime: 'edge',
 };
 
-// 한글 폰트(Noto Sans KR)와 영문 폰트(Inter)를 가져오는 헬퍼 함수
-async function fetchFont(text: string, font: string) {
-  const API = `https://fonts.googleapis.com/css2?family=${font}&text=${encodeURIComponent(text)}`;
-  const css = await (await fetch(API)).text();
-  const resource = css.match(/src: url\((.+)\) format\('(opentype|truetype)'\)/);
+const WORDMARK =
+  'M25 395Q25 289 76.5 201Q128 113 217.5 61.5Q307 10 415 10Q508 10 582.5 43Q657 76 710 140L615 240Q581 194 529.5 169.5Q478 145 415 145Q346 145 290 177.5Q234 210 202 267Q170 324 170 395Q170 469 200.5 525.5Q231 582 284.5 613.5Q338 645 405 645Q494 645 549.5 602Q605 559 620 480L395 480L395 355L775 355L775 375Q775 504 728 595.5Q681 687 597.5 733.5Q514 780 405 780Q302 780 214.5 728.5Q127 677 76 589Q25 501 25 395ZM980 255L980 770L840 770L840 255ZM875 925L965 840Q976 854 990.5 859.5Q1005 865 1025 865Q1053 865 1071.5 849.5Q1090 834 1090 805L1090 255L1225 255L1225 805Q1225 863 1200 906Q1175 949 1131.5 972Q1088 995 1035 995Q981 995 944 978Q907 961 875 925ZM1285 510Q1285 436 1320 375.5Q1355 315 1417 280Q1479 245 1555 245Q1631 245 1694 280Q1757 315 1793.5 375.5Q1830 436 1830 510Q1830 584 1793.5 646Q1757 708 1694 744Q1631 780 1555 780Q1479 780 1417 744Q1355 708 1320 646Q1285 584 1285 510ZM1690 510Q1690 451 1651 413Q1612 375 1555 375Q1498 375 1461.5 412.5Q1425 450 1425 510Q1425 570 1462 610Q1499 650 1555 650Q1615 650 1652.5 610.5Q1690 571 1690 510ZM2030 0L2030 770L1890 770L1890 0Z';
 
-  if (resource) {
-    const res = await fetch(resource[1]);
-    if (res.status === 200) {
-      return await res.arrayBuffer();
-    }
-  }
-  throw new Error('Failed to load font data');
-}
-
+/** 링크를 공유할 때 보이는 그림. 서비스와 같은 스프링 노트 한 장이다. */
 export default async function handler(req: Request) {
-  const { searchParams } = new URL(req.url);
+  const { searchParams, origin } = new URL(req.url);
+  const title = searchParams.get('title');
+  const description = searchParams.get('description') || 'GIST 학부생 졸업요건 확인';
 
-  // 기본 문구 설정 (수정된 요구사항 반영)
-  const title = searchParams.get('title') || 'Gijol';
-  const description = searchParams.get('description') || 'GIST 졸업관리 플랫폼';
-
-  // 1. 이미지 절대 경로 생성
-  const { protocol, host } = new URL(req.url);
-  const iconUrl = `${protocol}//${host}/images/gijol_3d_icon.png`;
-
-  // 2. 폰트 데이터 로딩 (한글 지원을 위해 필수)
-  // Inter는 영문/숫자용, Noto Sans KR은 한글용으로 합성하여 사용하거나
-  // 간단하게 Noto Sans KR 하나만 써도 됩니다. 여기서는 Noto Sans KR Bold를 메인으로 씁니다.
-  // 2. 폰트 데이터 로딩
-  // 에이투지체 (AtoZ Font) 로컬 파일 로딩
-  // Vercel Edge Runtime에서는 public 폴더 접근 시 절대 경로(URL)를 사용해야 함
-  const fontDataRegular = await fetch(new URL(`${protocol}//${host}/fonts/에이투지체-4Regular.ttf`)).then((res) =>
-    res.arrayBuffer(),
-  );
-  const fontDataBold = await fetch(new URL(`${protocol}//${host}/fonts/에이투지체-7Bold.ttf`)).then((res) =>
-    res.arrayBuffer(),
+  const [regular, bold] = await Promise.all(
+    ['에이투지체-4Regular.ttf', '에이투지체-7Bold.ttf'].map((file) =>
+      fetch(new URL(`${origin}/fonts/${file}`)).then((response) => response.arrayBuffer()),
+    ),
   );
 
   return new ImageResponse(
     <div
       style={{
-        height: '100%',
         width: '100%',
+        height: '100%',
         display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#0B0C0E', // 단색 배경으로 변경
-        fontFamily: '"AtoZ", sans-serif',
-        position: 'relative',
-        overflow: 'hidden',
+        padding: '56px 48px 0',
+        backgroundColor: '#DFE2E7',
+        color: '#22252E',
+        fontFamily: 'AtoZ',
       }}
     >
       <div
         style={{
+          position: 'relative',
+          width: '100%',
           display: 'flex',
-          flexDirection: 'row',
-          alignItems: 'center',
+          flexDirection: 'column',
           justifyContent: 'center',
-          gap: '40px',
+          padding: '40px 88px 72px',
+          borderRadius: '10px 10px 0 0',
+          backgroundColor: '#fff',
         }}
       >
-        {/* 아이콘 영역 (불필요한 배경/후광 제거) */}
-        <div style={{ display: 'flex' }}>
-          <img
-            src={iconUrl}
-            alt="Gijol Icon"
-            width={180}
-            height={180}
-            style={{
-              filter: 'drop-shadow(0 20px 40px rgba(0,0,0,0.6))',
-            }}
-          />
-        </div>
-
-        {/* 텍스트 영역 */}
         <div
           style={{
+            position: 'absolute',
+            top: -24,
+            left: 24,
+            right: 24,
             display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'flex-start',
-            justifyContent: 'center',
+            justifyContent: 'space-between',
           }}
         >
-          {/* 타이틀 단색 일단 유지하되 깔끔하게 */}
-          <div
-            style={{
-              fontSize: 70, // 크기 축소 (j 잘림 방지)
-              fontWeight: 700,
-              background: 'linear-gradient(to bottom right, #ffffff 30%, #94a3b8 100%)',
-              backgroundClip: 'text',
-              color: 'transparent',
-              marginBottom: '10px',
-              letterSpacing: '-0.03em',
-              lineHeight: 1.2, // 줄 간격 확보
-            }}
-          >
-            {title}
-          </div>
-
-          {/* 설명 문구 */}
-          <div
-            style={{
-              fontSize: 34,
-              color: '#94A3B8',
-              lineHeight: 1.5,
-              fontWeight: 400,
-              letterSpacing: '-0.01em',
-            }}
-          >
-            {description}
-          </div>
+          {Array.from({ length: 14 }, (_, index) => (
+            <div key={index} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <div style={{ width: 14, height: 42, borderRadius: 7, backgroundColor: '#8A909C' }} />
+              <div style={{ width: 22, height: 22, borderRadius: 11, marginTop: 4, backgroundColor: '#DFE2E7' }} />
+            </div>
+          ))}
         </div>
-      </div>
-
-      {/* 하단 브랜드 태그 */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '50px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-        }}
-      >
-        <div
-          style={{
-            fontSize: 24,
-            color: '#cbd5e1',
-            fontWeight: 600,
-            letterSpacing: '0.05em',
-            padding: '10px 24px',
-            border: '1px solid #334155', // 테두리 추가
-            borderRadius: '9999px', // 둥근 테두리 유지
-            backgroundColor: 'rgba(30, 41, 59, 0.5)', // 반투명 배경 유지
-          }}
-        >
-          ✨ 졸업까지의 모든 여정을 한눈에 관리하세요
+        <svg width="373" height="210" viewBox="0 -140 2060 1160">
+          <path d={WORDMARK} fill="#22252E" />
+          <g fill="none" stroke="#1F46B4" strokeWidth="62" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M735 60C850 5 945 -45 1040 -85C1140 -45 1240 0 1335 55C1240 105 1140 150 1042 190C940 150 840 110 735 60Z" />
+            <path d="M1335 55C1342 120 1340 170 1332 235" />
+          </g>
+        </svg>
+        {title && title !== 'Gijol' && <div style={{ marginTop: 28, fontSize: 64, fontWeight: 700 }}>{title}</div>}
+        <div style={{ marginTop: 20, fontSize: 44, color: title && title !== 'Gijol' ? '#5B606E' : '#22252E' }}>
+          {description}
         </div>
       </div>
     </div>,
@@ -150,18 +77,8 @@ export default async function handler(req: Request) {
       width: 1200,
       height: 630,
       fonts: [
-        {
-          name: 'AtoZ',
-          data: fontDataRegular,
-          style: 'normal',
-          weight: 400,
-        },
-        {
-          name: 'AtoZ',
-          data: fontDataBold,
-          style: 'normal',
-          weight: 700,
-        },
+        { name: 'AtoZ', data: regular, weight: 400, style: 'normal' },
+        { name: 'AtoZ', data: bold, weight: 700, style: 'normal' },
       ],
     },
   );

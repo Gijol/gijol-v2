@@ -1,359 +1,292 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { graduationLayout } from '@/components/layouts/graduation-runtime';
+import { useEffect, useRef, useState } from 'react';
 import { NextSeo } from 'next-seo';
 import { useRouter } from 'next/router';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
 
-import { gradStatusFetchFn, inferEntryYear, toTakenCourses } from '@utils/graduation/grad-status-helper';
-import type { EditableCourseRow } from '@lib/types/graduation-editable';
-import type { MinorDeclarationTerms } from '@lib/types/grad';
-import type { UserStatusType } from '@lib/types/index';
-import { applyEditableRowsToUserStatus, toEditableRows } from '@utils/graduation/parse-to-editable-rows';
-import { ParsedCourseEditableTable } from '@/features/graduation/components/parse-course-editable-table';
-import { GradUploadPanel } from '@/features/graduation/components/upload-panel';
-import { UploadResultSkeleton } from '@/features/graduation/components/upload-skeleton';
-import { MinorDeclarationTermFields } from '@components/dashboard/minor-declaration-term-fields';
-import { MAJOR_OPTIONS, MINOR_OPTIONS } from '@const/major-minor-options';
+import {
+  AcademicProgramFields,
+  EMPTY_PROGRAMS,
+  toProgramPayload,
+  type AcademicPrograms,
+} from '@components/dashboard/academic-program-fields';
+import { DashboardPageShell, PageHeader, StickyActions } from '@components/dashboard/page-shell';
+import { graduationLayout } from '@/components/layouts/graduation-runtime';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@components/ui/alert-dialog';
+import { Button, buttonVariants } from '@components/ui/button';
+import { CourseReviewList } from '@features/graduation/components/course-review-list';
+import { TranscriptDropzone, TranscriptGuide } from '@features/graduation/components/transcript-dropzone';
 import { resolveMajorForEvaluation } from '@features/graduation/domain';
-import { pruneMinorDeclarationTerms } from '@utils/graduation/minor-declaration-terms';
-import { useGraduationStore } from '../../../lib/stores/useGraduationStore';
-import { readGraduationDraft, writeGraduationDraft } from '../../../lib/stores/graduation-persistence';
+import type { EditableCourseRow } from '@lib/types/graduation-editable';
+import type { UserStatusType } from '@lib/types/index';
+import { gradStatusFetchFn, inferEntryYear, toTakenCourses } from '@utils/graduation/grad-status-helper';
+import { applyEditableRowsToUserStatus, toEditableRows } from '@utils/graduation/parse-to-editable-rows';
+import { clearGraduationDraft, readGraduationDraft, writeGraduationDraft } from '@/lib/stores/graduation-persistence';
+import { useGraduationStore } from '@/lib/stores/useGraduationStore';
+import { cn } from '@/lib/utils';
 
-import { Input } from '@components/ui/input';
-import { Button } from '@components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@components/ui/card';
-import { Label } from '@components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@components/ui/select';
-import { MultiSelect } from '@components/ui/multi-select';
-
-function resolveMajorFromParsed(parsed: UserStatusType, takenCourses = toTakenCourses(parsed)): string {
-  const parsedMajor = (parsed as any).major || (parsed as any).department || undefined;
-  const majorResolution = resolveMajorForEvaluation(parsedMajor, takenCourses);
-  return majorResolution.code ?? (parsedMajor ? String(parsedMajor) : '');
+function majorOf(parsed: UserStatusType): string {
+  const raw = (parsed as any).major || (parsed as any).department || undefined;
+  return resolveMajorForEvaluation(raw, toTakenCourses(parsed)).code ?? '';
 }
 
-GraduationParsePage.getLayout = graduationLayout;
+GraduationUploadPage.getLayout = graduationLayout;
 
-export default function GraduationParsePage() {
+export default function GraduationUploadPage() {
   const router = useRouter();
-  const {
-    parsed,
-    userMajor: storedUserMajor,
-    userMinors: storedUserMinors,
-    minorDeclarationTerms: storedMinorDeclarationTerms,
-    entryYear: storedEntryYear,
-    commitTranscript,
-  } = useGraduationStore();
+  const store = useGraduationStore();
+  const { parsed, commitTranscript, reset } = store;
+  const [ready, setReady] = useState(false);
   const [rows, setRows] = useState<EditableCourseRow[]>([]);
+  const [programs, setPrograms] = useState<AcademicPrograms>(EMPTY_PROGRAMS);
   const [saving, setSaving] = useState(false);
-  const restoreAttemptedRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const loadedRef = useRef<UserStatusType | null>(null);
 
-  // 입학년도 / 전공 / 부전공 입력 상태
-  const [entryYear, setEntryYear] = useState<number>(2020);
-  const [major, setMajor] = useState<string>('');
-  const [minors, setMinors] = useState<string[]>([]);
-  const [minorDeclarationTerms, setMinorDeclarationTerms] = useState<MinorDeclarationTerms>({});
-  const [isHydrated, setIsHydrated] = useState(false);
+  const alive = useRef(true);
+  const openedHere = useRef(false);
 
   useEffect(() => {
-    setIsHydrated(true);
+    alive.current = true;
+    setReady(true);
+    return () => {
+      alive.current = false;
+    };
   }, []);
 
+  // 저장된 성적표나 작성하던 초안을 한 번만 불러온다. 이후의 수정은 이 화면이 들고 있는다.
   useEffect(() => {
-    if (!isHydrated || parsed || restoreAttemptedRef.current) return;
-    restoreAttemptedRef.current = true;
-
-    const restored = readGraduationDraft();
-    if (!restored) return;
-
-    const takenCourses = toTakenCourses(restored);
-    const entryYearFromRestored = inferEntryYear(restored);
-    const userMajor = resolveMajorFromParsed(restored, takenCourses);
-
-    commitTranscript({
-      parsed: restored,
-      outcome: null,
-      userMajor,
-      userMinors: [],
-      minorDeclarationTerms: {},
-      entryYear: entryYearFromRestored ?? undefined,
+    if (!ready) return;
+    const source = readGraduationDraft() ?? parsed;
+    if (!source || loadedRef.current) return;
+    loadedRef.current = source;
+    setRows(toEditableRows(source));
+    setPrograms({
+      entryYear: store.entryYear ?? inferEntryYear(source) ?? 2020,
+      major: store.userMajor || majorOf(source),
+      minors: store.userMinors ?? [],
+      doubleMajors: store.doubleMajors ?? [],
+      advancedMajor: store.advancedMajor ?? false,
+      terms: store.minorDeclarationTerms ?? {},
     });
-  }, [commitTranscript, isHydrated, parsed]);
-
-  // parsed가 바뀌면 editable rows 초기화
-  useEffect(() => {
-    if (!isHydrated) return;
-
-    const editableParsed = readGraduationDraft() ?? parsed;
-
-    if (editableParsed) {
-      setRows(toEditableRows(editableParsed));
-
-      const inferred = inferEntryYear(editableParsed);
-      if (storedEntryYear) {
-        setEntryYear(storedEntryYear);
-      } else if (inferred) {
-        setEntryYear(inferred);
-      } else {
-        setEntryYear(2020);
-      }
-
-      // 전공 추론 (parsedMajor가 한글일 수 있으므로 MAJOR_OPTIONS에서 검색)
-      const parsedMajor = (editableParsed as any).major || (editableParsed as any).department || '';
-      let matchedMajor = parsedMajor;
-
-      // 만약 parsedMajor가 한글이라면(혹은 Code가 아니라면), Label로 검색
-      const foundOption = MAJOR_OPTIONS.find(
-        (opt) => opt.value === parsedMajor || opt.label.includes(parsedMajor) || parsedMajor.includes(opt.label),
-      );
-      if (foundOption) {
-        matchedMajor = foundOption.value;
-      }
-
-      const nextMinors = storedUserMinors ?? [];
-      setMajor(storedUserMajor || matchedMajor);
-      setMinors(nextMinors);
-      setMinorDeclarationTerms(pruneMinorDeclarationTerms(storedMinorDeclarationTerms, nextMinors));
-    } else {
-      setRows([]);
-      setEntryYear(2020);
-      setMajor('');
-      setMinors([]);
-      setMinorDeclarationTerms({});
-    }
-  }, [isHydrated, parsed, storedEntryYear, storedUserMajor, storedUserMinors, storedMinorDeclarationTerms]);
-
-  const handleChangeMinors = (nextMinors: string[]) => {
-    setMinors(nextMinors);
-    setMinorDeclarationTerms((prev) => pruneMinorDeclarationTerms(prev, nextMinors));
-  };
-
-  const handleChangeRow = (id: string, patch: Partial<EditableCourseRow>) => {
-    setRows((prev) => {
-      const next = prev.map((r) => (r.id === id ? { ...r, ...patch } : r));
-      if (parsed) writeGraduationDraft(applyEditableRowsToUserStatus(parsed, next));
-      return next;
-    });
-  };
-
-  const handleAddRow = (row: Omit<EditableCourseRow, 'id'>) => {
-    setRows((prev) => {
-      const next = [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          ...row,
-        },
-      ];
-      if (parsed) writeGraduationDraft(applyEditableRowsToUserStatus(parsed, next));
-      return next;
-    });
-  };
-
-  const handleRemoveRow = (id: string) => {
-    setRows((prev) => {
-      const next = prev.filter((r) => r.id !== id);
-      if (parsed) writeGraduationDraft(applyEditableRowsToUserStatus(parsed, next));
-      return next;
-    });
-  };
-
-  const handleApplyAndGo = async () => {
-    if (!parsed) return;
-    setSaving(true);
-
-    try {
-      const updated = applyEditableRowsToUserStatus(parsed, rows);
-      const takenCourses = toTakenCourses(updated);
-
-      // 1차: UI에서 선택된 entryYear 사용
-      // 2차: 데이터 기반 재추론
-      // 3차: fallback = 2020
-      const inferredFromData = inferEntryYear(updated);
-      const finalEntryYear =
-        typeof entryYear === 'number' && !Number.isNaN(entryYear)
-          ? entryYear
-          : (inferredFromData ?? new Date().getFullYear());
-
-      // 2018 이전 학번은 서비스 대상이 아니므로, 여기서 방어적으로 처리할 수도 있음
-      // (단순 경고용으로 쓰고, 로직은 그대로 돌릴 수도)
-      // if (finalEntryYear < 2018) {
-      //   // TODO: UI에서 경고 메시지 보여주기 등
-      // }
-
-      const fallbackMajor = (updated as any).major || (updated as any).department || undefined;
-      const explicitMajor = major || fallbackMajor;
-      const majorResolution = resolveMajorForEvaluation(explicitMajor, takenCourses);
-      const userMajor = majorResolution.code ?? (explicitMajor ? String(explicitMajor) : undefined);
-      const finalMinorDeclarationTerms = pruneMinorDeclarationTerms(minorDeclarationTerms, minors);
-
-      const payload = {
-        entryYear: finalEntryYear,
-        takenCourses,
-        userMajor,
-        userMinors: minors,
-        minorDeclarationTerms: finalMinorDeclarationTerms,
-      };
-
-      const grad = await gradStatusFetchFn(payload);
-
+    if (!parsed)
       commitTranscript({
-        parsed: updated,
-        outcome: grad,
-        userMajor: userMajor ?? '',
-        userMinors: minors,
-        minorDeclarationTerms: finalMinorDeclarationTerms,
-        entryYear: finalEntryYear,
+        parsed: source,
+        outcome: null,
+        userMajor: majorOf(source),
+        entryYear: inferEntryYear(source) ?? undefined,
       });
+  }, [ready, parsed, store, commitTranscript]);
 
+  // ‘성적표 바꾸기’로 들어오면 예전 과목이 아니라 파일 올리는 곳을 먼저 보여준다. 주소에 두어 뒤로 가기가 된다.
+  const here = '/dashboard/graduation/upload';
+  const replacing = router.query.new === '1';
+  const closeReplacing = () => {
+    if (!replacing) return;
+    // 이 화면에서 연 것이면 되돌아간다. 같은 주소가 두 번 쌓이면 뒤로 가기가 한 번 헛돈다.
+    if (openedHere.current) router.back();
+    else void router.replace(here, undefined, { shallow: true });
+    openedHere.current = false;
+  };
+
+  const handleParsed = (next: UserStatusType) => {
+    // 같은 학생이 새 성적표를 올리면 골라 둔 부전공과 선언 학기를 유지한다.
+    const sameStudent = loadedRef.current?.studentId === next.studentId;
+    const context: AcademicPrograms = {
+      ...(sameStudent ? programs : EMPTY_PROGRAMS),
+      entryYear: inferEntryYear(next) ?? programs.entryYear,
+      major: (sameStudent && programs.major) || majorOf(next),
+    };
+    loadedRef.current = next;
+    setRows(toEditableRows(next));
+    setPrograms(context);
+    commitTranscript({
+      parsed: next,
+      outcome: null,
+      userMajor: context.major,
+      entryYear: context.entryYear,
+      ...toProgramPayload(context),
+    });
+    writeGraduationDraft(next);
+    closeReplacing();
+    setError(null);
+  };
+
+  const changeRows = (update: (rows: EditableCourseRow[]) => EditableCourseRow[]) => {
+    const next = update(rows);
+    setRows(next);
+    if (loadedRef.current) writeGraduationDraft(applyEditableRowsToUserStatus(loadedRef.current, next));
+  };
+
+  const handleReset = () => {
+    loadedRef.current = null;
+    setRows([]);
+    setPrograms(EMPTY_PROGRAMS);
+    closeReplacing();
+    setError(null);
+    reset();
+    clearGraduationDraft();
+  };
+
+  const handleSubmit = async () => {
+    if (!loadedRef.current) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = applyEditableRowsToUserStatus(loadedRef.current, rows);
+      const context = { entryYear: programs.entryYear, userMajor: programs.major, ...toProgramPayload(programs) };
+      const outcome = await gradStatusFetchFn({ takenCourses: toTakenCourses(updated), ...context });
+      commitTranscript({ parsed: updated, outcome, ...context });
       writeGraduationDraft(updated);
-
-      router.push('/dashboard');
+      if (alive.current) await router.push('/dashboard');
+    } catch {
+      setError('졸업요건을 계산하지 못했어요. 입력한 내용은 저장돼 있으니 잠시 후 다시 눌러 주세요.');
     } finally {
       setSaving(false);
     }
   };
 
-  const majorOptions = MAJOR_OPTIONS;
-  const minorOptions = MINOR_OPTIONS;
+  const seo = <NextSeo title="성적표 올리기" description="성적표를 업로드하여 졸업요건을 분석하세요" noindex />;
+  // 저장된 과목을 불러오기 전에는 빈 확인 화면을 보여주지 않는다.
+  if (!ready || !router.isReady || (parsed && !loadedRef.current))
+    return (
+      <DashboardPageShell>
+        {seo}
+        <PageHeader title="성적표 올리기" />
+      </DashboardPageShell>
+    );
+
+  if (!parsed && rows.length === 0)
+    return (
+      <DashboardPageShell>
+        {seo}
+        <PageHeader title="성적표 올리기" />
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <TranscriptDropzone onParsed={handleParsed} />
+          <TranscriptGuide />
+        </div>
+      </DashboardPageShell>
+    );
+
+  if (replacing)
+    return (
+      <DashboardPageShell>
+        {seo}
+        <PageHeader
+          title="성적표 바꾸기"
+          actions={
+            <Button type="button" variant="outline" onClick={closeReplacing}>
+              지금 성적표 보기
+            </Button>
+          }
+        />
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <TranscriptDropzone onParsed={handleParsed} />
+          <TranscriptGuide />
+        </div>
+      </DashboardPageShell>
+    );
+
+  const badYear = programs.entryYear < 2018;
+  const blocked =
+    rows.length === 0
+      ? '과목을 하나 이상 넣어 주세요.'
+      : badYear
+        ? '입학년도를 확인해 주세요.'
+        : !programs.major
+          ? '주전공을 골라 주세요.'
+          : null;
 
   return (
-    <>
-      <NextSeo title="성적표 업로드" description="성적표를 업로드하여 졸업요건을 분석하세요" noindex />
-      <GradUploadPanel>
-        {({ parsed, isParsing }) => {
-          if (!isHydrated) return null;
+    <DashboardPageShell>
+      {seo}
+      <PageHeader
+        title="성적표 확인"
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                openedHere.current = true;
+                void router.push(`${here}?new=1`, undefined, { shallow: true });
+              }}
+            >
+              다른 파일 올리기
+            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="link"
+                  className="text-destructive hover:text-destructive hover:bg-red-50"
+                >
+                  모두 지우기
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>성적표를 모두 지울까요?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    이 브라우저에 저장된 수강 과목과 학적 정보가 사라져요. 되돌릴 수 없어요.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>취소</AlertDialogCancel>
+                  <AlertDialogAction className={buttonVariants({ variant: 'destructive' })} onClick={handleReset}>
+                    모두 지우기
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </>
+        }
+      />
 
-          // 파싱 중일 때 스켈레톤 UI 표시
-          if (isParsing) {
-            return <UploadResultSkeleton />;
-          }
+      <div className="space-y-12">
+        <section aria-labelledby="academic-info">
+          <h2 id="academic-info" className="mb-4 text-lg font-bold">
+            학적 정보
+          </h2>
+          <div>
+            <AcademicProgramFields value={programs} onChange={setPrograms} idPrefix="upload" />
+          </div>
+        </section>
 
-          if (!parsed) {
-            return (
-              <Card className="border-dashed border-slate-300 bg-gray-50 dark:bg-gray-800/30">
-                <CardContent className="p-6 text-center">
-                  <p className="text-gray-500 dark:text-gray-400">
-                    아직 분석된 데이터가 없습니다. 위에서 파일을 업로드하고 "성적표 분석하기"를 눌러 주세요.
-                  </p>
-                </CardContent>
-              </Card>
-            );
-          }
+        <CourseReviewList
+          rows={rows}
+          onChangeRow={(id, patch) => changeRows((all) => all.map((r) => (r.id === id ? { ...r, ...patch } : r)))}
+          onAddRow={(row) => changeRows((all) => [...all, { id: crypto.randomUUID(), ...row }])}
+          onRemoveRow={(id) => changeRows((all) => all.filter((r) => r.id !== id))}
+        />
+      </div>
 
-          return (
-            <div className="mt-10 flex flex-col gap-6">
-              {/* Section Header */}
-              <div>
-                <h2 className="text-foreground mb-1 text-xl font-semibold">📝 파싱 결과 확인 및 수정</h2>
-                <p className="text-sm text-gray-500 dark:text-gray-400">
-                  아래에서 파싱된 수강 내역을 확인하고, 필요하다면 직접 수정하거나 행을 추가/삭제할 수 있습니다.
-                </p>
-              </div>
-
-              {/* 입학년도/전공/부전공 카드 */}
-              <Card className="border-slate-300 p-0">
-                <CardHeader className="border-b border-slate-300 p-4">
-                  <div className="flex items-center gap-2">
-                    <span className="text-foreground font-semibold">학적 정보</span>
-                    <span className="rounded bg-red-100 px-2 py-0.5 text-sm text-red-600 dark:bg-red-900/30 dark:text-red-400">
-                      2018학번 이후만 지원됩니다!
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-6">
-                  <div className="grid grid-cols-1 items-end gap-6 md:grid-cols-3">
-                    <div className="flex flex-col gap-2">
-                      <Label htmlFor="entryYear">입학년도 (학번 기준)</Label>
-                      <Input
-                        id="entryYear"
-                        type="number"
-                        placeholder="예: 2021"
-                        value={entryYear}
-                        onChange={(e) => {
-                          const val = e.target.value ? Number(e.target.value) : 2020;
-                          setEntryYear(val);
-                        }}
-                        min={2010}
-                        max={new Date().getFullYear()}
-                        step={1}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      <Label>전공</Label>
-                      <Select value={major} onValueChange={setMajor}>
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="전공을 선택하세요" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {majorOptions.map((opt) => (
-                            <SelectItem key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      <Label>부전공 (선택)</Label>
-                      <MultiSelect
-                        options={minorOptions}
-                        selected={minors}
-                        onChange={handleChangeMinors}
-                        placeholder="부전공을 선택하세요"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-5">
-                    <MinorDeclarationTermFields
-                      selectedMinors={minors}
-                      terms={minorDeclarationTerms}
-                      onChange={setMinorDeclarationTerms}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* 수강 목록 테이블 */}
-              <ParsedCourseEditableTable
-                rows={rows}
-                onChangeRow={handleChangeRow}
-                onAddRow={handleAddRow}
-                onRemoveRow={handleRemoveRow}
-              />
-
-              {/* CTA 버튼 */}
-              <div className="sticky bottom-4 z-20 py-2">
-                <div className="mx-auto flex max-w-3xl flex-col gap-3 rounded-xl border border-blue-100 bg-white/95 p-3 shadow-lg shadow-blue-900/10 backdrop-blur sm:flex-row sm:items-center sm:justify-between dark:border-blue-900/40 dark:bg-slate-950/95">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
-                      <CheckCircle2 className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">수정 내용 적용</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        현재 수강 목록 {rows.length}과목을 저장하고 졸업요건 화면으로 이동합니다.
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    onClick={handleApplyAndGo}
-                    disabled={saving || rows.length === 0}
-                    size="lg"
-                    className="h-10 shrink-0 gap-2 bg-[#0B62DA] px-5 text-white shadow-md shadow-blue-500/20 hover:bg-[#0952B8] sm:min-w-[190px]"
-                  >
-                    {saving ? '저장 중…' : '저장하고 결과 보기'}
-                    {!saving ? <ArrowRight className="h-4 w-4" /> : null}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          );
-        }}
-      </GradUploadPanel>
-    </>
+      <StickyActions>
+        <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-2">
+          {(error || blocked) && (
+            <p role={error ? 'alert' : undefined} className={cn('text-sm', (error || badYear) && 'text-destructive')}>
+              <span className={error || badYear ? undefined : 'pen-mark'}>{error ?? blocked}</span>
+            </p>
+          )}
+          <Button
+            type="button"
+            size="lg"
+            className="w-full sm:w-auto"
+            onClick={handleSubmit}
+            disabled={saving || blocked !== null}
+          >
+            {saving ? '계산하는 중…' : '졸업요건 확인하기'}
+          </Button>
+        </div>
+      </StickyActions>
+    </DashboardPageShell>
   );
 }

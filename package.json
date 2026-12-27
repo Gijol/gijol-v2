@@ -67,6 +67,7 @@
     "embla-carousel-react": "^7.0.3",
     "exceljs": "^4.4.0",
     "formidable": "^3.5.4",
+    "jszip": "^3.10.1",
     "lucide-react": "^0.562.0",
     "micro": "^10.0.1",
     "mini-svg-data-uri": "^1.4.4",

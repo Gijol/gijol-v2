@@ -4,7 +4,7 @@ export type HasGradeAndCredit = {
   creditRecognition?: { status: 'approved' | 'pending' };
 };
 
-const NON_EARNING_GRADES = new Set(['F', 'FAIL', 'U', 'UNSATISFACTORY', '불합격']);
+const NON_EARNING_GRADES = new Set(['W', 'F', 'FAIL', 'U', 'UNSATISFACTORY', '불합격']);
 
 export function isEarnedCreditCourse<T extends Pick<HasGradeAndCredit, 'grade'>>(course: T): boolean {
   const grade = String(course.grade ?? '')

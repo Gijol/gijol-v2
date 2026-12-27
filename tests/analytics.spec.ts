@@ -29,6 +29,17 @@ describe('calcAverageGrade', () => {
     ).toBe(4);
   });
 
+  it('should ignore withdrawn courses and unknown grades instead of returning NaN', () => {
+    expect(
+      calcAverageGrade([
+        { credit: 3, grade: 'A0' },
+        { credit: 3, grade: 'W' },
+        { credit: 3, grade: 'A-' },
+        { credit: 3, grade: ' b0 ' },
+      ]),
+    ).toBe(3.5);
+  });
+
   it('should count S but not U as earned transcript credit', () => {
     expect(
       sumEarnedCredits([

@@ -20,7 +20,21 @@ export interface AcademicProgramDefinition {
 export type AcademicProgramOption = {
   value: string;
   label: string;
+  /** 부전공을 운영하는 학과. 세부 부전공이 여러 개인 학과를 묶어 보여준다. */
+  group?: string;
+  description?: string;
 };
+
+const MINOR_GROUPS: { title: string; description?: string; codes: string[] }[] = [
+  {
+    title: '인문사회과학부',
+    description: '세부 분야 중 1개 선택',
+    codes: ['LH_LIT', 'LH_PP', 'LH_EB', 'LH_SS', 'LH_MB'],
+  },
+  { title: 'AI융합학과', codes: ['AI', 'CT', 'IR'] },
+  { title: '학과 단위 부전공', codes: ['EC', 'MA', 'MC', 'EV', 'BS', 'MD', 'PS', 'CH', 'MM'] },
+  { title: '신규 선언 종료', codes: ['FE'] },
+];
 
 export const MAJOR_PROGRAMS = [
   {
@@ -470,10 +484,14 @@ export function getMajorOptions(): AcademicProgramOption[] {
 }
 
 export function getMinorOptions(): AcademicProgramOption[] {
-  return MINOR_PROGRAMS.filter(isSelectable).map((program) => ({
-    value: program.canonicalCode,
-    label: program.label,
-  }));
+  return MINOR_GROUPS.flatMap(({ title, description, codes }) =>
+    codes.flatMap((code) => {
+      const program = MINOR_PROGRAMS.find((item) => item.canonicalCode === code);
+      return program && isSelectable(program)
+        ? [{ value: code, label: program.label, group: title, ...(description ? { description } : {}) }]
+        : [];
+    }),
+  );
 }
 
 export function getMajorNameMap(): Record<string, string> {

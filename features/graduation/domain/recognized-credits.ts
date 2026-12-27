@@ -4,7 +4,12 @@ import type { ExcludedCourseInfo, TakenCourseType } from './types';
 import { isApprovedRecognition } from './credit-recognition';
 
 /** 2026 manual pp.19,33-34,208: earned credits and credits accepted for graduation differ. */
-export function calculateRecognizedCredits(courses: TakenCourseType[], entryYear: number, userMajor?: string) {
+export function calculateRecognizedCredits(
+  courses: TakenCourseType[],
+  entryYear: number,
+  userMajor?: string,
+  advancedMajor = false,
+) {
   const consumed = new Map<string, number>();
   const excluded: ExcludedCourseInfo[] = [];
   let total = 0;
@@ -22,7 +27,8 @@ export function calculateRecognizedCredits(courses: TakenCourseType[], entryYear
     }
     const category = classifyCourse(course, userMajor, undefined, entryYear);
     if (category === 'humanities') applyLimit('humanities', 36, '인문사회 졸업 인정 상한 36학점');
-    if (category === 'major') applyLimit('major', 42, '전공 졸업 인정 상한 42학점 (심화전공 예외 확인 필요)');
+    if (category === 'major' && !advancedMajor)
+      applyLimit('major', 42, '전공 졸업 인정 상한 42학점 (심화전공 선언자는 예외)');
     if (/^(UC0201|UC0203)$/.test(course.courseCode) || /사회봉사|해외봉사/.test(course.courseName))
       applyLimit('service', 1, '사회·해외봉사 합계 최대 1학점');
     if (course.courseCode === 'UC0202' || /창의함양/.test(course.courseName))

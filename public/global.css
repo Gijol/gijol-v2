@@ -1,88 +1,47 @@
 @import 'tailwindcss';
 @plugin 'tailwindcss-animate';
 
-/* Landing Page specific colors */
 :root {
-  --landing-primary: #0b62da;
-  --landing-primary-hover: #0952b8;
-  --landing-bg: #f9fafb;
-  --landing-card-bg: rgba(255, 255, 255, 0.9);
-  --landing-text: #1d2530;
-  --landing-text-secondary: #4b5563;
-  --landing-dark-bg: #0f172a;
   --ease-ui-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-ui-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-ui-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+/*
+ * 흰 종이에 진회색 글자. 색마다 뜻이 하나다.
+ * 볼펜 파랑: 누를 수 있거나 내가 적은 것. 형광펜 노랑: 아직 남은 것. 빨강: 틀렸거나 지워지는 것.
+ * 떠 있는 것에만 그림자를 쓴다.
+ */
 @layer base {
   :root {
-    --radius: 0.625rem;
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.546 0.245 262.881);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(86.9% 0.022 252.894);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(80.3% 0.112 244.86);
-    --chart-2: oklch(69.63% 0.179 245.49);
-    --chart-3: oklch(60.72% 0.234 247.67);
-    --chart-4: oklch(52.53% 0.272 247.38);
-    --chart-5: oklch(46.61% 0.272 247.06);
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-  }
-
-  .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.269 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.371 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.439 0 0);
+    --radius: 0.5rem;
+    --background: #ffffff;
+    --foreground: #22252e;
+    --card: #ffffff;
+    --card-foreground: #22252e;
+    --popover: #ffffff;
+    --popover-foreground: #22252e;
+    --primary: #1f46b4;
+    --primary-hover: #183a9a;
+    --primary-foreground: #ffffff;
+    --secondary: #eef2fc;
+    --secondary-foreground: #22252e;
+    --muted: #f4f6fa;
+    --muted-foreground: #5b606e;
+    --accent: #eef2fc;
+    --accent-foreground: #22252e;
+    --destructive: #b3261e;
+    --destructive-foreground: #ffffff;
+    --border: #d5dbe8;
+    --input: #7f8aa5;
+    --ring: #8fa9ee;
+    --desk: #dfe2e7;
+    --highlight: #ffe566;
+    --chart-1: #1f46b4;
+    --chart-2: #5d80dd;
+    --chart-3: #8d98b0;
+    --chart-4: #183a9a;
+    --chart-5: #bdcdf4;
   }
 }
 
@@ -112,45 +71,246 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 
   /* Font Family Mappings */
   --font-sans:
     var(--font-atoz), ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
     'Noto Color Emoji';
 
-  /* Brand Colors - Certificate Builder Design System */
-  --color-brand-primary: var(--primary);
-  --color-brand-primary-hover: oklch(0.488 0.243 264.376);
-  --color-brand-primary-soft: oklch(0.97 0.025 260);
-  --color-brand-primary-muted: oklch(0.92 0.055 260);
+  --color-primary-hover: var(--primary-hover);
+  --color-desk: var(--desk);
+  --color-highlight: var(--highlight);
 
-  /* Success Colors */
-  --color-success: oklch(0.72 0.2 145);
-  --color-success-foreground: #ffffff;
-  --color-success-soft: #dcfce7;
+  /* 어떤 회색 이름을 써도 같은 잉크 회색이 나온다. */
+  --color-slate-50: #f4f6fa;
+  --color-slate-100: #eaedf4;
+  --color-slate-200: #d5dbe8;
+  --color-slate-300: #b9c2d4;
+  --color-slate-400: #6f7583;
+  --color-slate-500: #5b606e;
+  --color-slate-600: #4c515e;
+  --color-slate-700: #3f4452;
+  --color-slate-800: #2e323d;
+  --color-slate-900: #22252e;
+  --color-slate-950: #22252e;
+  --color-gray-50: #f4f6fa;
+  --color-gray-100: #eaedf4;
+  --color-gray-200: #d5dbe8;
+  --color-gray-300: #b9c2d4;
+  --color-gray-400: #6f7583;
+  --color-gray-500: #5b606e;
+  --color-gray-600: #4c515e;
+  --color-gray-700: #3f4452;
+  --color-gray-800: #2e323d;
+  --color-gray-900: #22252e;
+  --color-gray-950: #22252e;
+  --color-zinc-50: #f4f6fa;
+  --color-zinc-100: #eaedf4;
+  --color-zinc-200: #d5dbe8;
+  --color-zinc-300: #b9c2d4;
+  --color-zinc-400: #6f7583;
+  --color-zinc-500: #5b606e;
+  --color-zinc-600: #4c515e;
+  --color-zinc-700: #3f4452;
+  --color-zinc-800: #2e323d;
+  --color-zinc-900: #22252e;
+  --color-zinc-950: #22252e;
 
-  /* Warning */
-  --color-warning: #f59e0b;
-  --color-warning-soft: #fef3c7;
+  /* 파랑 계열은 모두 볼펜 파랑이다. 끝난 것도 초록을 따로 쓰지 않는다. */
+  --color-blue-50: #eef2fc;
+  --color-blue-100: #d9e3fa;
+  --color-blue-200: #bdcdf4;
+  --color-blue-300: #8fa9ee;
+  --color-blue-400: #5d80dd;
+  --color-blue-500: #3a60c8;
+  --color-blue-600: #1f46b4;
+  --color-blue-700: #1b3ea3;
+  --color-blue-800: #183a9a;
+  --color-blue-900: #122d7c;
+  --color-blue-950: #0e225c;
+  --color-indigo-50: #eef2fc;
+  --color-indigo-100: #d9e3fa;
+  --color-indigo-200: #bdcdf4;
+  --color-indigo-300: #8fa9ee;
+  --color-indigo-400: #5d80dd;
+  --color-indigo-500: #3a60c8;
+  --color-indigo-600: #1f46b4;
+  --color-indigo-700: #1b3ea3;
+  --color-indigo-800: #183a9a;
+  --color-indigo-900: #122d7c;
+  --color-indigo-950: #0e225c;
+  --color-violet-50: #eef2fc;
+  --color-violet-100: #d9e3fa;
+  --color-violet-200: #bdcdf4;
+  --color-violet-300: #8fa9ee;
+  --color-violet-400: #5d80dd;
+  --color-violet-500: #3a60c8;
+  --color-violet-600: #1f46b4;
+  --color-violet-700: #1b3ea3;
+  --color-violet-800: #183a9a;
+  --color-violet-900: #122d7c;
+  --color-violet-950: #0e225c;
+  --color-purple-50: #eef2fc;
+  --color-purple-100: #d9e3fa;
+  --color-purple-200: #bdcdf4;
+  --color-purple-300: #8fa9ee;
+  --color-purple-400: #5d80dd;
+  --color-purple-500: #3a60c8;
+  --color-purple-600: #1f46b4;
+  --color-purple-700: #1b3ea3;
+  --color-purple-800: #183a9a;
+  --color-purple-900: #122d7c;
+  --color-purple-950: #0e225c;
+  --color-sky-50: #eef2fc;
+  --color-sky-100: #d9e3fa;
+  --color-sky-200: #bdcdf4;
+  --color-sky-300: #8fa9ee;
+  --color-sky-400: #5d80dd;
+  --color-sky-500: #3a60c8;
+  --color-sky-600: #1f46b4;
+  --color-sky-700: #1b3ea3;
+  --color-sky-800: #183a9a;
+  --color-sky-900: #122d7c;
+  --color-sky-950: #0e225c;
+  --color-cyan-50: #eef2fc;
+  --color-cyan-100: #d9e3fa;
+  --color-cyan-200: #bdcdf4;
+  --color-cyan-300: #8fa9ee;
+  --color-cyan-400: #5d80dd;
+  --color-cyan-500: #3a60c8;
+  --color-cyan-600: #1f46b4;
+  --color-cyan-700: #1b3ea3;
+  --color-cyan-800: #183a9a;
+  --color-cyan-900: #122d7c;
+  --color-cyan-950: #0e225c;
+  --color-emerald-50: #eef2fc;
+  --color-emerald-100: #d9e3fa;
+  --color-emerald-200: #bdcdf4;
+  --color-emerald-300: #8fa9ee;
+  --color-emerald-400: #5d80dd;
+  --color-emerald-500: #3a60c8;
+  --color-emerald-600: #1f46b4;
+  --color-emerald-700: #1b3ea3;
+  --color-emerald-800: #183a9a;
+  --color-emerald-900: #122d7c;
+  --color-emerald-950: #0e225c;
+  --color-green-50: #eef2fc;
+  --color-green-100: #d9e3fa;
+  --color-green-200: #bdcdf4;
+  --color-green-300: #8fa9ee;
+  --color-green-400: #5d80dd;
+  --color-green-500: #3a60c8;
+  --color-green-600: #1f46b4;
+  --color-green-700: #1b3ea3;
+  --color-green-800: #183a9a;
+  --color-green-900: #122d7c;
+  --color-green-950: #0e225c;
+  --color-teal-50: #eef2fc;
+  --color-teal-100: #d9e3fa;
+  --color-teal-200: #bdcdf4;
+  --color-teal-300: #8fa9ee;
+  --color-teal-400: #5d80dd;
+  --color-teal-500: #3a60c8;
+  --color-teal-600: #1f46b4;
+  --color-teal-700: #1b3ea3;
+  --color-teal-800: #183a9a;
+  --color-teal-900: #122d7c;
+  --color-teal-950: #0e225c;
 
-  /* Border radius mappings */
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* 확인이 필요한 것 */
+  --color-amber-50: #faf6ea;
+  --color-amber-100: #f3ead0;
+  --color-amber-200: #e3d3a4;
+  --color-amber-300: #c9b06a;
+  --color-amber-400: #a5872f;
+  --color-amber-500: #8c6f1c;
+  --color-amber-600: #7d6115;
+  --color-amber-700: #6f5510;
+  --color-amber-800: #5f490e;
+  --color-amber-900: #4d3b0b;
+  --color-amber-950: #362908;
+  --color-yellow-50: #faf6ea;
+  --color-yellow-100: #f3ead0;
+  --color-yellow-200: #e3d3a4;
+  --color-yellow-300: #c9b06a;
+  --color-yellow-400: #a5872f;
+  --color-yellow-500: #8c6f1c;
+  --color-yellow-600: #7d6115;
+  --color-yellow-700: #6f5510;
+  --color-yellow-800: #5f490e;
+  --color-yellow-900: #4d3b0b;
+  --color-yellow-950: #362908;
+  --color-orange-50: #faf6ea;
+  --color-orange-100: #f3ead0;
+  --color-orange-200: #e3d3a4;
+  --color-orange-300: #c9b06a;
+  --color-orange-400: #a5872f;
+  --color-orange-500: #8c6f1c;
+  --color-orange-600: #7d6115;
+  --color-orange-700: #6f5510;
+  --color-orange-800: #5f490e;
+  --color-orange-900: #4d3b0b;
+  --color-orange-950: #362908;
 
-  /* Animations */
-  --animate-spotlight: spotlight 2s ease 0.75s 1 forwards;
-  --animate-scroll: scroll var(--animation-duration, 40s) var(--animation-direction, forwards) linear infinite;
-  --animate-aurora: aurora 60s linear infinite;
+  /* 고쳐야 하는 것 */
+  --color-red-50: #fcf1f0;
+  --color-red-100: #f8dedc;
+  --color-red-200: #efbab6;
+  --color-red-300: #e08d87;
+  --color-red-400: #cc5a52;
+  --color-red-500: #b3261e;
+  --color-red-600: #b3261e;
+  --color-red-700: #9c1f18;
+  --color-red-800: #841a14;
+  --color-red-900: #6a1510;
+  --color-red-950: #470e0b;
+  --color-rose-50: #fcf1f0;
+  --color-rose-100: #f8dedc;
+  --color-rose-200: #efbab6;
+  --color-rose-300: #e08d87;
+  --color-rose-400: #cc5a52;
+  --color-rose-500: #b3261e;
+  --color-rose-600: #b3261e;
+  --color-rose-700: #9c1f18;
+  --color-rose-800: #841a14;
+  --color-rose-900: #6a1510;
+  --color-rose-950: #470e0b;
+  --color-pink-50: #fcf1f0;
+  --color-pink-100: #f8dedc;
+  --color-pink-200: #efbab6;
+  --color-pink-300: #e08d87;
+  --color-pink-400: #cc5a52;
+  --color-pink-500: #b3261e;
+  --color-pink-600: #b3261e;
+  --color-pink-700: #9c1f18;
+  --color-pink-800: #841a14;
+  --color-pink-900: #6a1510;
+  --color-pink-950: #470e0b;
+
+  /* 모서리: 작은 표시 4, 누르는 것 8, 종이 10, 시트 16 */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 10px;
+  --radius-3xl: 16px;
+
+  /* 바닥에 놓인 것은 그림자가 없다. */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow: 0 0 #0000;
+  --shadow-md: 0 0 #0000;
+  --shadow-lg: 0 8px 24px #22252e26;
+  --shadow-xl: 0 8px 24px #22252e26;
+  --shadow-2xl: 0 8px 24px #22252e26;
+
+  /* 작은 글자도 읽을 수 있게 한 단계씩 키운다. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.55;
 
   /* Shadcn UI Animations */
   --animate-collapsible-down: collapsible-down 200ms var(--ease-ui-out);
@@ -207,166 +367,190 @@
         scale3d(var(--tw-exit-scale, 1), var(--tw-exit-scale, 1), 1) rotate(var(--tw-exit-rotate, 0));
     }
   }
-
-  @keyframes scroll {
-    to {
-      transform: translate(calc(-50% - 0.5rem));
-    }
-  }
-  @keyframes spotlight {
-    0% {
-      opacity: 0;
-      transform: translate(-72%, -62%) scale(0.5);
-    }
-    100% {
-      opacity: 1;
-      transform: translate(-50%, -40%) scale(1);
-    }
-  }
-  @keyframes aurora {
-    from {
-      background-position:
-        50% 50%,
-        50% 50%;
-    }
-    to {
-      background-position:
-        350% 50%,
-        350% 50%;
-    }
-  }
 }
 
 /* Force dark mode to be class-based to match previous config */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Radix는 닫힐 때 animation이 끝나기를 기다렸다가 요소를 지운다. transition은 기다리지 않는다.
+ * 그래서 여닫는 동작은 여기 keyframes로 모은다.
+ */
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ui-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ui-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes ui-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes ui-slide-in {
+  from {
+    transform: var(--ui-slide-from);
+  }
+}
+@keyframes ui-slide-out {
+  to {
+    transform: var(--ui-slide-from);
+  }
+}
+@keyframes ui-toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+@keyframes pen-draw {
+  from {
+    clip-path: inset(-20px 105% -20px -20px);
+  }
+  to {
+    clip-path: inset(-20px);
+  }
+}
+
+/* 목록과 말풍선은 누른 자리에서 펼쳐진다. */
+.ui-pop {
+  animation: ui-pop-in 160ms var(--ease-ui-out);
+}
+.ui-pop[data-state='closed'] {
+  animation: ui-pop-out 110ms var(--ease-ui-out) forwards;
+}
+.ui-pop[data-state='instant-open'] {
+  animation: none;
+}
+.ui-dialog {
+  animation: ui-pop-in 200ms var(--ease-ui-out);
+}
+.ui-dialog[data-state='closed'] {
+  animation: ui-pop-out 140ms var(--ease-ui-out) forwards;
+}
+.ui-overlay {
+  animation: ui-fade-in 200ms ease;
+}
+.ui-overlay[data-state='closed'] {
+  animation: ui-fade-out 160ms ease forwards;
+}
+.ui-sheet-content {
+  animation: ui-slide-in 320ms var(--ease-ui-drawer);
+}
+.ui-sheet-content[data-state='closed'] {
+  animation: ui-slide-out 200ms var(--ease-ui-drawer) forwards;
+}
+.ui-sheet-content[data-side='top'] {
+  --ui-slide-from: translateY(-100%);
+}
+.ui-sheet-content[data-side='bottom'] {
+  --ui-slide-from: translateY(100%);
+}
+.ui-sheet-content[data-side='left'] {
+  --ui-slide-from: translateX(-100%);
+}
+.ui-sheet-content[data-side='right'] {
+  --ui-slide-from: translateX(100%);
+}
+
+/* 형광펜으로 그은 자리. 아직 남은 것에만 쓴다. */
+@layer components {
+  .pen-mark {
+    padding-inline: 0.15em;
+    color: var(--foreground);
+    background: linear-gradient(transparent 50%, var(--highlight) 50%, var(--highlight) 92%, transparent 92%);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+}
+
+/* 볼펜 선이 왼쪽부터 그어진다. 사용자가 바꾼 직후에만 붙인다. */
+.pen-draw {
+  animation: pen-draw 300ms var(--ease-ui-in-out);
+}
+
 .ui-toast {
-  opacity: 1;
-  transform: translateX(0);
   transition:
-    opacity 200ms var(--ease-ui-out),
-    transform 200ms var(--ease-ui-out);
+    opacity 300ms ease,
+    transform 300ms ease;
 }
-
-.ui-toast[data-state='closed'],
-.ui-toast[data-swipe='end'] {
-  opacity: 0;
-  transform: translateX(100%);
-}
-
 .ui-toast[data-swipe='move'] {
-  transform: translateX(var(--radix-toast-swipe-move-x));
+  transform: translateY(var(--radix-toast-swipe-move-y));
   transition: none;
 }
-
-.ui-toast[data-swipe='cancel'] {
-  transform: translateX(0);
+.ui-toast[data-state='closed'],
+.ui-toast[data-swipe='end'] {
+  animation: ui-toast-out 180ms ease forwards;
 }
-
 @starting-style {
   .ui-toast[data-state='open'] {
     opacity: 0;
-    transform: translateY(-100%);
+    transform: translateY(100%);
   }
 }
 
-@media (min-width: 640px) {
-  @starting-style {
-    .ui-toast[data-state='open'] {
-      transform: translateY(100%);
-    }
-  }
-}
-
-.ui-sheet-content[data-side='top'] {
-  --ui-sheet-start-transform: translateY(-100%);
-}
-
-.ui-sheet-content[data-side='bottom'] {
-  --ui-sheet-start-transform: translateY(100%);
-}
-
-.ui-sheet-content[data-side='left'] {
-  --ui-sheet-start-transform: translateX(-100%);
-}
-
-.ui-sheet-content[data-side='right'] {
-  --ui-sheet-start-transform: translateX(100%);
-}
-
-@starting-style {
-  .ui-sheet-overlay[data-state='open'] {
-    opacity: 0;
-  }
-
-  .ui-sheet-content[data-state='open'] {
-    opacity: 0;
-    transform: var(--ui-sheet-start-transform);
-  }
-}
-
-/* Autofill styling override
-:-webkit-autofill,
-:-webkit-autofill:hover,
-:-webkit-autofill:focus,
-:-webkit-autofill:active {
-    transition: background-color 5000s ease-in-out 0s;
-    -webkit-transition: background-color 9999s ease-out;
-    box-shadow: 0 0 0px white inset !important;
-    -webkit-box-shadow: 0 0 0px 1000px white inset !important;
-    -webkit-text-fill-color: inherit !important;
-} */
-
-/* Hide scrollbar utility */
 .scrollbar-hide {
-  -ms-overflow-style: none; /* IE and Edge */
-  scrollbar-width: none; /* Firefox */
+  scrollbar-width: none;
 }
 .scrollbar-hide::-webkit-scrollbar {
-  display: none; /* Chrome, Safari, Opera */
+  display: none;
 }
 
-/* Subtle pulse animation for CTA buttons */
-@keyframes pulse-subtle {
-  0%,
-  100% {
-    box-shadow: 0 10px 15px -3px rgb(59 130 246 / 0.25);
-  }
-  50% {
-    box-shadow: 0 10px 15px -3px rgb(59 130 246 / 0.4);
-  }
-}
-
-.animate-pulse-subtle {
-  animation: pulse-subtle 2s ease-in-out infinite;
-}
-
+/* 움직임을 줄이라고 한 사람에게는 옅어지고 짙어지는 것만 남긴다. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
     scroll-behavior: auto !important;
   }
-
-  .animate-scroll,
-  .animate-spotlight,
-  .animate-aurora,
-  .animate-pulse-subtle {
-    animation: none !important;
+  .ui-pop,
+  .ui-dialog,
+  .ui-sheet-content,
+  .pen-draw {
+    animation: ui-fade-in 150ms ease;
   }
-
+  .ui-pop[data-state='closed'],
+  .ui-dialog[data-state='closed'],
+  .ui-sheet-content[data-state='closed'],
+  .ui-toast[data-state='closed'],
+  .ui-toast[data-swipe='end'] {
+    animation: ui-fade-out 120ms ease forwards;
+  }
   .ui-toast {
     transition: opacity 150ms ease;
   }
-
-  .ui-toast[data-state='closed'],
-  .ui-toast[data-swipe='end'],
-  .ui-toast[data-swipe='move'],
-  .ui-toast[data-swipe='cancel'] {
-    transform: none;
+  @starting-style {
+    .ui-toast[data-state='open'] {
+      transform: none;
+    }
   }
+}
 
-  .ui-sheet-content {
-    --ui-sheet-start-transform: none;
+@layer base {
+  body {
+    color: var(--foreground);
+    /* 한글은 단어 중간에서 줄을 바꾸지 않는다. 띄어쓰기 없는 긴 문자열만 끊는다. */
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
   }
 }

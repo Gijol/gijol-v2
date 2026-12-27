@@ -32,5 +32,5 @@ it('explains energy closure while allowing existing declarers to enter their ter
     />,
   );
   expect(screen.getByLabelText('선언 연도')).toHaveValue(2024);
-  expect(screen.getByText(/에너지 부전공은 2025-1학기부터 취소만/)).toBeInTheDocument();
+  expect(screen.getByText(/2025-1학기부터 새로 선언할 수 없어요/)).toBeInTheDocument();
 });

@@ -67,6 +67,8 @@ export interface GradStatusResponseType {
   graduationCategory: GradCategoriesType;
   totalCredits: number;
   earnedCredits?: number;
+  /** 성적 미확정 과목의 학점. totalCredits에 포함되어 있다. */
+  inProgressCredits?: number;
   overallStatus: GraduationOverallStatus;
   totalSatisfied: boolean;
   catalogSelection?: GraduationCatalogSelectionSummary;
@@ -155,6 +157,10 @@ export interface FineGrainedRequirement {
   matchedCourses: MatchedCourseInfo[];
   /** Courses that matched the requirement domain but did not contribute because of a rule cap or exclusion */
   excludedCourses?: ExcludedCourseInfo[];
+  /** 부전공·복수전공 요건이면 어느 프로그램의 요건인지 */
+  program?: { code: string; kind: 'minor' | 'doubleMajor'; label: string };
+  /** 성적이 확정되지 않은 과목이 충족 근거에 포함됨 */
+  includesInProgress?: boolean;
   relatedCoursePatterns?: {
     codePrefixes?: string[];
     nameKeywords?: string[];

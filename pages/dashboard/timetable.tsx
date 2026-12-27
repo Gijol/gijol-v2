@@ -17,7 +17,7 @@ interface TimetablePageProps {
 export default function TimetablePage({ defaultTerm, timetableSources }: TimetablePageProps) {
   return (
     <>
-      <NextSeo title="시간표 홈" description="시간표 계획과 이전 시간표를 확인하세요" noindex />
+      <NextSeo title="시간표" noindex />
       <TimetableHome defaultTerm={defaultTerm} timetableSources={timetableSources} />
     </>
   );

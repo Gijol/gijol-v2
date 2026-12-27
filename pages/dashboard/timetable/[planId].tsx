@@ -11,10 +11,8 @@ export default function TimetablePlanPage() {
 
   return (
     <>
-      <NextSeo title="시간표 계획 편집" description="시간표 계획 대안을 편집하세요" noindex />
-      <div className="flex h-full flex-col overflow-hidden bg-slate-100">
-        {planId && <TimetablePlanEditor planId={planId} timetableSources={TIMETABLE_SOURCES} />}
-      </div>
+      <NextSeo title="시간표 편집" noindex />
+      {planId && <TimetablePlanEditor planId={planId} timetableSources={TIMETABLE_SOURCES} />}
     </>
   );
 }

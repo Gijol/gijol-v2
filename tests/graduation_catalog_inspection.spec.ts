@@ -10,7 +10,7 @@ describe('graduation catalog inspection', () => {
     const sourceLayer = inspection.sourceLayers.find((layer) => layer.id === 'gist-bachelor-manual-2026');
 
     expect(inspection.totals).toMatchObject({
-      sourceLayers: 6,
+      sourceLayers: 7,
       rules: GRADUATION_CATALOG_PUBLISH_BUNDLE.ruleCatalog.rules.length,
       courseEquivalencies: GRADUATION_CATALOG_PUBLISH_BUNDLE.courseEquivalencies.equivalencies.length,
       evaluatorBackedRules: 1,
@@ -19,7 +19,9 @@ describe('graduation catalog inspection', () => {
       id: 'gist-bachelor-manual-2026',
       manualYear: 2026,
       sourcePath: 'docs/bachelor_manual/2026_manual.pdf',
-      ruleCount: GRADUATION_CATALOG_PUBLISH_BUNDLE.ruleCatalog.rules.length,
+      ruleCount: GRADUATION_CATALOG_PUBLISH_BUNDLE.ruleCatalog.rules.filter((rule) =>
+        rule.sourceRefs?.some((ref) => ref.manualYear === 2026),
+      ).length,
       courseEquivalencyCount: GRADUATION_CATALOG_PUBLISH_BUNDLE.courseEquivalencies.equivalencies.filter((relation) =>
         relation.sourceRefs.some((ref) => ref.manualYear === 2026),
       ).length,
@@ -87,7 +89,7 @@ describe('graduation catalog inspection', () => {
     const output = formatGraduationCatalogInspection(inspection);
 
     expect(output).toContain('Graduation catalog inspect');
-    expect(output).toContain('- source layers: 6');
+    expect(output).toContain('- source layers: 7');
     expect(output).toContain('gist-bachelor-manual-2026');
     expect(output).toContain('- evaluator-backed rules: 1');
     expect(output).toContain('- source page audit:');

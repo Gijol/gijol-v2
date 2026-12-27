@@ -28,34 +28,43 @@ export function sectionToSpans(selected: SelectedSection, type: TimetableSpan['t
   );
 }
 
-// Predefined pastel color palette for courses (matching background and border tones)
-// Backgrounds are very light (50/100), Borders are medium (300/400) from Tailwind palette
+/** 과목 구분용 옅은 색. 글자로 먼저 읽히고 색은 거들기만 한다. */
 export const COURSE_COLORS = [
-  { bg: '#eff6ff', border: '#60a5fa' }, // Blue: bg-blue-50, border-blue-400
-  { bg: '#f0fdf4', border: '#4ade80' }, // Green: bg-green-50, border-green-400
-  { bg: '#fefce8', border: '#facc15' }, // Yellow: bg-yellow-50, border-yellow-400
-  { bg: '#eef2ff', border: '#818cf8' }, // Indigo: bg-indigo-50, border-indigo-400
-  { bg: '#f0f9ff', border: '#38bdf8' }, // Sky: bg-sky-50, border-sky-400
-  { bg: '#fff7ed', border: '#fb923c' }, // Orange: bg-orange-50, border-orange-400
-  { bg: '#f5f3ff', border: '#a78bfa' }, // Violet: bg-violet-50, border-violet-400
-  { bg: '#ecfeff', border: '#22d3ee' }, // Cyan: bg-cyan-50, border-cyan-400
-  { bg: '#faf5ff', border: '#c084fc' }, // Purple: bg-purple-50, border-purple-400
-  { bg: '#ecfdf5', border: '#34d399' }, // Emerald: bg-emerald-50, border-emerald-400
-  { bg: '#fff1f2', border: '#fb7185' }, // Rose: bg-rose-50, border-rose-400
-  { bg: '#fdf4ff', border: '#e879f9' }, // Fuchsia: bg-fuchsia-50, border-fuchsia-400
+  { bg: '#E9EFFD', border: '#8FA6DE' },
+  { bg: '#EDF0F5', border: '#A5AEC0' },
+  { bg: '#E4F0F2', border: '#86B0B9' },
+  { bg: '#EFEBF7', border: '#ABA0CC' },
+  { bg: '#F5F0E4', border: '#C6B384' },
+  { bg: '#E9F1E7', border: '#98B793' },
+  { bg: '#F6EAEC', border: '#CB9BA3' },
+];
+
+/** 예전에 저장한 시간표의 테두리 색. 같은 순서의 새 색으로 바꿔 보여준다. */
+const OLD_BORDERS = [
+  '#60a5fa',
+  '#4ade80',
+  '#facc15',
+  '#818cf8',
+  '#38bdf8',
+  '#fb923c',
+  '#a78bfa',
+  '#22d3ee',
+  '#c084fc',
+  '#34d399',
+  '#fb7185',
+  '#e879f9',
 ];
 
 export function getNextColor(usedColors: string[]): string {
-  // We store as "bg|border" string for easy usage
   const available = COURSE_COLORS.filter((c) => !usedColors.includes(`${c.bg}|${c.border}`));
   if (available.length > 0) return `${available[0].bg}|${available[0].border}`;
-  // Fast fallback: random from palette if all used
-  const random = COURSE_COLORS[Math.floor(Math.random() * COURSE_COLORS.length)];
-  return `${random.bg}|${random.border}`;
+  const next = COURSE_COLORS[usedColors.length % COURSE_COLORS.length];
+  return `${next.bg}|${next.border}`;
 }
 
-// Helper to parse color string back to bg and border
 export function parseColor(colorStr: string): { bg: string; border: string } {
   const [bg, border] = colorStr.split('|');
-  return { bg: bg || '#DBEAFE', border: border || '#3B82F6' };
+  const old = OLD_BORDERS.indexOf(border?.toLowerCase());
+  if (old >= 0) return COURSE_COLORS[old % COURSE_COLORS.length];
+  return { bg: bg || COURSE_COLORS[0].bg, border: border || COURSE_COLORS[0].border };
 }

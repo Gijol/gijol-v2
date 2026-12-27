@@ -14,10 +14,8 @@ import {
   HUMANITY_KEYWORDS,
   ZERO_CREDIT_PE_PREFIX,
   COMMON_MAJOR_PREFIXES,
-  ALL_HUMANITIES_COURSES,
-  ALL_HUMANITIES_SUFFIXES,
-  GSC_COURSES,
-  getCourseSuffix,
+  HUMANITIES_CODE_PREFIXES,
+  getHumanitiesAreas,
 } from './constants';
 import { MANUAL_PROGRAM_COURSES } from './rule-catalog/manual-program-courses';
 import { isApprovedRecognition } from './credit-recognition';
@@ -39,7 +37,6 @@ function normalizeName(name?: string): string {
   return (name || '').toString().toLowerCase();
 }
 
-const HUMANITIES_CODE_PREFIXES = new Set(['HS', 'GS', 'EB', 'LH', 'MB', 'PP', 'SS']);
 const HUMANITIES_TRANSCRIPT_PREFIXES = new Set(['HS', 'EB', 'LH', 'MB', 'PP', 'SS']);
 
 function isHumanitiesTranscriptCode(code: string): boolean {
@@ -49,11 +46,7 @@ function isHumanitiesTranscriptCode(code: string): boolean {
 
 function isRecognizedHumanitiesCourseCode(code: string): boolean {
   const prefix = code.match(/^[A-Z]+/)?.[0] || '';
-  return (
-    HUMANITIES_TRANSCRIPT_PREFIXES.has(prefix) ||
-    ALL_HUMANITIES_COURSES.has(code) ||
-    ALL_HUMANITIES_SUFFIXES.has(getCourseSuffix(code))
-  );
+  return HUMANITIES_TRANSCRIPT_PREFIXES.has(prefix) || getHumanitiesAreas(code).length > 0;
 }
 
 // Constants moved to ./constants/classifier-constants.ts
@@ -98,6 +91,8 @@ export function classifyCourse(
   const alphaMatch = code.match(/^[A-Z]+/);
   const prefix = alphaMatch ? alphaMatch[0] : '';
   const credit = Number(course.credit) || 0;
+  // 과목명 추정은 코드가 없거나 영역이 섞여 있는 GS 코드에만 쓴다. (예: FE4303 '전력경제'는 인문사회가 아님)
+  const titleDecides = !code || prefix === 'GS';
 
   if (course.creditRecognition?.status === 'pending') return 'otherUncheckedClass';
   if (isApprovedRecognition(course) && course.creditRecognition?.category) return course.creditRecognition.category;
@@ -116,25 +111,18 @@ export function classifyCourse(
   if (isRecognizedHumanitiesCourseCode(code)) return 'humanities';
   if (isBasicScienceCode(code, entryYear)) return 'scienceBasic';
 
-  // 1.5) MOOC 지정은 HUS/PPE/GSC 이수영역을 덮어쓰지 않음
-  if (name.includes('mooc')) {
-    if (isRecognizedHumanitiesCourseCode(code)) {
-      return 'humanities';
-    }
-    return 'otherUncheckedClass';
-  }
-
   // 2) 기타 필수 (논문연구/새내기/전공탐색/경제/창의함양/콜로퀴움)
   if (ETC_MANDATORY_CODES.has(code)) return 'etcMandatory';
   if (THESIS_SUFFIXES.some((suf) => code.endsWith(suf))) return 'etcMandatory';
-  if (/(논문연구|학사논문연구|새내기|전공탐색|과학기술과 경제|콜로퀴움|창의함양|사회봉사|봉사)/.test(name)) {
+  // 전공 콜로퀴움(MM4901, AI2002)은 전공 학점이므로 GIST대학·반도체 콜로퀴움만 공통 필수로 본다.
+  if (/(논문연구|새내기|전공탐색|과학기술과 경제|gist\s*대학\s*콜로퀴움|반도체\s*콜로퀴움|창의함양|봉사)/.test(name)) {
     return 'etcMandatory';
   }
   if (/^UC|^CC|^UR/.test(prefix)) return 'etcMandatory';
 
   // 3) 언어의 기초
   if (LANGUAGE_BASIC_CODES.has(code)) return 'languageBasic';
-  if (LANGUAGE_KEYWORDS.some((kw) => name.includes(kw))) return 'languageBasic';
+  if (titleDecides && LANGUAGE_KEYWORDS.some((kw) => name.includes(kw))) return 'languageBasic';
 
   // 4) 전공
   const resolvedMajor = resolveMajorCode(userMajor);
@@ -149,23 +137,24 @@ export function classifyCourse(
 
     // Fallback: Prefix matching
     const majorPrefixes = majorProgram?.coursePrefixes ?? [resolvedMajor.code];
-    if (majorPrefixes.some((majorPrefix) => prefix.startsWith(majorPrefix))) return 'major';
+    // 편람 p.33: 대학원 교과목(5000번대 이상)은 전공이 아니라 자유선택이다.
+    const isGraduateCourse = Number(code.match(/\d+/)?.[0] ?? 0) >= 5000;
+    if (!isGraduateCourse && majorPrefixes.some((majorPrefix) => prefix.startsWith(majorPrefix))) return 'major';
   }
 
-  // 5) 기초과학
-  // 5.1) GSC 과목은 인문사회로 분류 (SCIENCE_KEYWORDS보다 우선)
-  // 예: GS2823 "수학의 위대한 순간들 - AI"는 과목명에 '수학'이 들어가지만 GSC(인문선택)임
-  if (GSC_COURSES.has(code)) return 'humanities';
+  // MOOC 지정은 수업 방식일 뿐이므로 인문사회·전공 판정 뒤에 본다.
+  if (name.includes('mooc')) return 'otherUncheckedClass';
 
+  // 5) 기초과학
   if (SCIENCE_BASIC_CODES.has(code)) return 'scienceBasic';
   // Removed strict prefix check for BS|CH|PH|MA|MM|MT because user requested that
   // if it's not the user's major/minor, it should be Free Elective, not Science Basic.
   // Exception: Generic 'GS' Science courses should likely be in SCIENCE_BASIC_CODES anyway.
 
-  if (SCIENCE_KEYWORDS.some((kw) => name.includes(kw))) return 'scienceBasic';
+  if (titleDecides && SCIENCE_KEYWORDS.some((kw) => name.includes(kw))) return 'scienceBasic';
 
   // 6) 인문사회
-  if (isRecognizedHumanitiesCourseCode(code) || HUMANITY_KEYWORDS.some((kw) => name.includes(kw))) {
+  if (titleDecides && HUMANITY_KEYWORDS.some((kw) => name.includes(kw))) {
     return 'humanities';
   }
 

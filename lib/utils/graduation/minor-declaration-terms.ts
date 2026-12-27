@@ -18,19 +18,23 @@ export function getDeclarationTermRequiredMinors(selectedMinors: string[] = []):
   return selectedMinors.map(normalizeMinorCode).filter(requiresMinorDeclarationTerm);
 }
 
+/** 복수전공 선언 학기는 부전공과 같은 저장소에 DM_ 접두어로 보관한다. */
+export const doubleMajorTermKey = (code: string) => `DM_${normalizeMinorCode(code)}`;
+
 export function pruneMinorDeclarationTerms(
   terms: MinorDeclarationTerms | undefined,
   selectedMinors: string[] = [],
+  doubleMajors: string[] = [],
 ): MinorDeclarationTerms {
-  const requiredMinors = getDeclarationTermRequiredMinors(selectedMinors);
+  const keys = [...selectedMinors.map(normalizeMinorCode), ...doubleMajors.map(doubleMajorTermKey)];
 
-  return requiredMinors.reduce<MinorDeclarationTerms>((acc, minorCode) => {
-    const term = terms?.[minorCode];
+  return keys.reduce<MinorDeclarationTerms>((acc, key) => {
+    const term = terms?.[key];
     const year = Number(term?.year);
     const semester = String(term?.semester ?? '').trim();
 
     if (Number.isFinite(year) && year > 1900 && semester) {
-      acc[minorCode] = { year, semester };
+      acc[key] = { year, semester };
     }
 
     return acc;
