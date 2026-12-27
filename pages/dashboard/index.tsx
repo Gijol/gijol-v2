@@ -1,23 +1,36 @@
-import { useMemo, useState } from 'react';
-import { graduationLayout } from '@/components/layouts/graduation-runtime';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { NextSeo } from 'next-seo';
-import { useGraduationStore } from '../../lib/stores/useGraduationStore';
-import { extractOverallStatus, getPercentage } from '@utils/graduation/grad-formatter';
-import { buildCourseListWithPeriod, calcAverageGrade, calcAverageGradeForCourseCodes } from '@utils/course/analytics';
-import { WelcomeHeader } from '@components/dashboard/welcome-header';
+import { BookOpen, FileCheck, Upload } from 'lucide-react';
+import { graduationLayout } from '@/components/layouts/graduation-runtime';
+import { GradCap, PenCircle } from '@components/brand/pen';
+import { CoursePicker, PickerPanel } from '@components/dashboard/course-picker';
+import { GraduationOverview } from '@components/dashboard/graduation-overview';
 import { EmptyState } from '@components/dashboard/empty-state';
-import { RequirementsList } from '@components/dashboard/requirements-list';
+import { RequirementsList, type Requirement } from '@components/dashboard/requirements-list';
+import { PastTerms, SemesterPlan, slotDomId } from '@components/dashboard/semester-plan';
 import { UserInfoEditDialog } from '@components/dashboard/user-info-edit-dialog';
-import { OverallProgressCard } from '@components/dashboard/overall-progress-card';
-import { GPACard } from '@components/dashboard/gpa-card';
-import { UserInfoCard } from '@components/dashboard/user-info-card';
-import { useRecommendedCourses } from '@/lib/hooks/useRecommendedCourses';
-import { AlertTriangle, ArrowDown, CircleCheck } from 'lucide-react';
-import type { FineGrainedRequirement } from '@lib/types/grad-requirements';
+import { Button } from '@components/ui/button';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@components/ui/sheet';
+import { Skeleton } from '@components/ui/skeleton';
+import { ToastAction } from '@components/ui/toast';
+import { toast } from '@components/ui/use-toast';
 import type { CatalogNeedsContextSummary } from '@features/graduation/domain/types';
-import { DashboardPageShell, SectionHeader } from '@components/dashboard/page-shell';
+import {
+  ARTS_SPORTS,
+  isArtsSports,
+  summarizeAreas,
+  type PlanCourse,
+  type PlanSlot,
+} from '@features/graduation/plan/plan';
+import { useGraduationPlan } from '@features/graduation/plan/use-graduation-plan';
+import { useEnsureOutcome } from '@hooks/useEnsureOutcome';
+import { useMediaQuery } from '@hooks/useMediaQuery';
+import type { FineGrainedRequirement } from '@lib/types/grad-requirements';
+import { extractOverallStatus } from '@utils/graduation/grad-formatter';
+import { useGraduationPlanStore } from '../../lib/stores/graduation-plan.store';
+import { useGraduationStore, type GradStatusExtended } from '../../lib/stores/useGraduationStore';
 
-const TOTAL_REQUIRED_CREDITS = 130;
 const DOMAIN_TO_CATEGORY_KEY: Record<string, FineGrainedRequirement['categoryKey']> = {
   '언어와 기초': 'languageBasic',
   기초과학: 'scienceBasic',
@@ -27,238 +40,398 @@ const DOMAIN_TO_CATEGORY_KEY: Record<string, FineGrainedRequirement['categoryKey
   '연구 및 기타': 'etcMandatory',
   자유학점: 'otherUncheckedClass',
 };
+const NO_RECOMMENDATIONS: never[] = [];
 
-function getRequirementStatus(requirement: FineGrainedRequirement) {
-  return requirement.status ?? (requirement.satisfied ? 'satisfied' : 'unsatisfied');
+const statusOf = (r: FineGrainedRequirement) => r.status ?? (r.satisfied ? 'satisfied' : 'unsatisfied');
+
+function countText(rules: FineGrainedRequirement[]): string | undefined {
+  const must = rules.filter((r) => r.importance === 'must');
+  if (must.length === 0) return undefined;
+  return `${must.length}개 중 ${must.filter((r) => statusOf(r) === 'satisfied').length}개 채움`;
 }
 
-HomePage.getLayout = graduationLayout;
-
-function getCreditPercentage(earned: number, required: number, fallback: number): number {
-  if (required <= 0) return fallback;
-  return Math.min(100, Math.round((earned * 100) / required));
-}
-
-function getCatalogNeedsContextForCategory(
-  needsContext: readonly CatalogNeedsContextSummary[] | undefined,
-  categoryKey: FineGrainedRequirement['categoryKey'] | undefined,
+function catalogContextFor(
+  needsContext: readonly CatalogNeedsContextSummary[] = [],
+  categoryKey: FineGrainedRequirement['categoryKey'],
 ): CatalogNeedsContextSummary[] {
-  if (!needsContext || !categoryKey) return [];
   if (categoryKey !== 'major' && categoryKey !== 'minor') return [];
+  return needsContext.filter(({ rule: { scope } }) => scope?.type !== 'global' && scope?.programKind === categoryKey);
+}
 
-  return needsContext.filter((item) => {
-    const scope = item.rule.scope;
-    return scope?.type !== 'global' && scope?.programKind === categoryKey;
+/** 총학점과 수강 중 과목은 제목에서 이미 말하므로 영역으로 세지 않는다. */
+const SAID_IN_HEADLINE = new Set(['total-credits', 'in-progress-review']);
+
+function freeAreas(
+  own: FineGrainedRequirement[],
+  courses: Requirement['courses'],
+  remaining: ReturnType<typeof summarizeAreas>,
+): Requirement[] {
+  const area = (domain: string, key: string, rules: FineGrainedRequirement[], taken: Requirement['courses']) => ({
+    domain,
+    remaining: remaining.get(key),
+    required: 0,
+    earned: taken.reduce((sum, course) => sum + (Number(course.credit) || 0), 0),
+    satisfied: rules.every((r) => r.importance !== 'must' || statusOf(r) === 'satisfied'),
+    messages: [],
+    courses: taken,
+    hasNeedsReview: rules.some((r) => statusOf(r) === 'needs_review'),
+    appliedRequirements: rules,
+    excludedCourses: rules.flatMap((r) => r.excludedCourses ?? []),
+  });
+  const artsSports = own.filter((r) => isArtsSports(r.id));
+  const artsCourses = artsSports.flatMap((r) => r.matchedCourses ?? []);
+  const codes = new Set(artsCourses.map((course) => course.courseCode));
+  const free = area(
+    '자유학점',
+    'otherUncheckedClass',
+    own.filter((r) => !isArtsSports(r.id) && !SAID_IN_HEADLINE.has(r.id)),
+    courses.filter((course) => !codes.has(course.courseCode)),
+  );
+  return [
+    ...(artsSports.length > 0
+      ? [
+          {
+            ...area('예술과 체육', ARTS_SPORTS, artsSports, artsCourses),
+            required: artsSports.reduce((sum, r) => sum + r.requiredCredits, 0),
+            earned: artsSports.reduce((sum, r) => sum + Math.min(r.acquiredCredits, r.requiredCredits), 0),
+            amount: artsSports
+              .map((r) => `${r.id === 'arts' ? '예술' : '체육'} ${r.acquiredCredits} / ${r.requiredCredits}학기`)
+              .join(', '),
+          },
+        ]
+      : []),
+    free,
+  ];
+}
+
+function toRequirements(gradStatus: GradStatusExtended, remaining: ReturnType<typeof summarizeAreas>): Requirement[] {
+  const all = gradStatus.fineGrainedRequirements ?? [];
+  return (extractOverallStatus(gradStatus)?.categoriesArr ?? []).flatMap(({ domain, status }) => {
+    const categoryKey = DOMAIN_TO_CATEGORY_KEY[domain];
+    const own = all.filter((r) => r.categoryKey === categoryKey);
+    // 부전공이 여러 개면 프로그램별 학점을 더한다.
+    const programCredits =
+      categoryKey === 'minor' ? own.filter((r) => /^(minor|double-major)-credits-/.test(r.id)) : [];
+    const byProgram = programCredits.length > 0;
+    if (categoryKey === 'minor' && own.length === 0) return [];
+    if (categoryKey === 'otherUncheckedClass')
+      return freeAreas(own, status?.userTakenCoursesList?.takenCourses ?? [], remaining);
+
+    return [
+      {
+        domain,
+        remaining: categoryKey && remaining.get(categoryKey),
+        required: byProgram
+          ? programCredits.reduce((sum, r) => sum + r.requiredCredits, 0)
+          : (status?.minConditionCredits ?? 0),
+        earned: byProgram ? programCredits.reduce((sum, r) => sum + r.acquiredCredits, 0) : (status?.totalCredits ?? 0),
+        satisfied: byProgram
+          ? own.filter((r) => r.importance === 'must').every((r) => statusOf(r) === 'satisfied')
+          : (status?.satisfied ?? false),
+        // 콜로퀴움처럼 학점이 없는 필수가 섞여 있어 학점 대신 요건 수로 적는다.
+        amount: categoryKey === 'etcMandatory' ? countText(own) : undefined,
+        messages: status?.messages ?? [],
+        courses: byProgram
+          ? programCredits.flatMap((r) => r.matchedCourses ?? [])
+          : (status?.userTakenCoursesList?.takenCourses ?? []),
+        hasNeedsReview: own.some((r) => statusOf(r) === 'needs_review'),
+        appliedRequirements: own,
+        catalogNeedsContext: catalogContextFor(gradStatus.catalogSelection?.needsContext, categoryKey),
+        excludedCourses: own.flatMap((r) => r.excludedCourses ?? []),
+      },
+    ];
   });
 }
 
 export default function HomePage() {
-  const { parsed, gradStatus, userMajor, userMinors, entryYear } = useGraduationStore();
-  const {
-    getRecommendationsForDomain,
-    getAllRecommendationsForDomain,
-    getRecommendationSuppressionsForDomain,
-    recommendationPolicy,
-  } = useRecommendedCourses();
-  const [showGradeSummary, setShowGradeSummary] = useState(false);
-  const [userInfoDialogOpen, setUserInfoDialogOpen] = useState(false);
-
-  const courseListWithPeriod = useMemo(() => buildCourseListWithPeriod(parsed), [parsed]);
-
-  const overallAverageGrade = useMemo(
-    () => calcAverageGrade(courseListWithPeriod.flatMap((t) => t.userTakenCourseList ?? [])),
-    [courseListWithPeriod],
-  );
-
-  const majorAverageGrade = useMemo(
-    () =>
-      calcAverageGradeForCourseCodes(
-        courseListWithPeriod.flatMap((term) => term.userTakenCourseList ?? []),
-        (gradStatus?.graduationCategory.major.userTakenCoursesList.takenCourses ?? []).map(
-          (course) => course.courseCode,
-        ),
-      ),
-    [courseListWithPeriod, gradStatus],
-  );
-
-  // Data Processing
-  const overallProps = extractOverallStatus(gradStatus);
-  const totalCreditsEarned = overallProps?.totalCredits ?? 0;
-  const totalPercentage = overallProps?.totalPercentage ?? 0;
-
-  const validTermGrades = courseListWithPeriod.filter((t) => t.grade && t.grade > 0);
-  const gradeDelta =
-    validTermGrades.length >= 2
-      ? validTermGrades[validTermGrades.length - 1].grade - validTermGrades[validTermGrades.length - 2].grade
-      : null;
-
-  const remainingCredits = Math.max(0, TOTAL_REQUIRED_CREDITS - totalCreditsEarned);
-  const completedCourses = courseListWithPeriod.flatMap((t) => t.userTakenCourseList ?? []).length;
-
-  const fineGrainedRequirements = gradStatus?.fineGrainedRequirements ?? [];
-  const requirements =
-    overallProps?.categoriesArr.map(({ domain, status }) => {
-      const categoryKey = DOMAIN_TO_CATEGORY_KEY[domain];
-      const domainFineRequirements = categoryKey
-        ? fineGrainedRequirements.filter((requirement) => requirement.categoryKey === categoryKey)
-        : [];
-      const minorCreditRequirements =
-        categoryKey === 'minor'
-          ? domainFineRequirements.filter((requirement) => requirement.id.startsWith('minor-credits-'))
-          : [];
-      const shouldUseFineGrainedCredits = minorCreditRequirements.length > 0;
-      const mustFineRequirements = domainFineRequirements.filter((requirement) => requirement.importance === 'must');
-      const required = shouldUseFineGrainedCredits
-        ? minorCreditRequirements.reduce((sum, requirement) => sum + requirement.requiredCredits, 0)
-        : (status?.minConditionCredits ?? 0);
-      const earned = shouldUseFineGrainedCredits
-        ? minorCreditRequirements.reduce((sum, requirement) => sum + requirement.acquiredCredits, 0)
-        : (status?.totalCredits ?? 0);
-      const courses = shouldUseFineGrainedCredits
-        ? minorCreditRequirements.flatMap((requirement) => requirement.matchedCourses ?? [])
-        : (status?.userTakenCoursesList?.takenCourses ?? []);
-      const excludedCourses = domainFineRequirements.flatMap((requirement) =>
-        (requirement.excludedCourses ?? []).map((course) => ({
-          ...course,
-          requirementLabel: requirement.label,
-        })),
-      );
-      const hasNeedsReview = domainFineRequirements.some(
-        (requirement) => getRequirementStatus(requirement) === 'needs_review',
-      );
-
-      return {
-        domain,
-        required,
-        earned,
-        percentage: getCreditPercentage(earned, required, getPercentage(status)),
-        satisfied: shouldUseFineGrainedCredits
-          ? mustFineRequirements.every((requirement) => getRequirementStatus(requirement) === 'satisfied')
-          : (status?.satisfied ?? false),
-        messages: status?.messages ?? [],
-        courses,
-        hasNeedsReview,
-        appliedRequirements: domainFineRequirements,
-        catalogNeedsContext: getCatalogNeedsContextForCategory(gradStatus?.catalogSelection?.needsContext, categoryKey),
-        excludedCourses,
-        recommendedCourses: getRecommendationsForDomain(domain),
-        allRecommendedCourses: getAllRecommendationsForDomain(domain),
-        recommendationSuppressions: getRecommendationSuppressionsForDomain(domain),
-        recommendationPolicy,
-      };
-    }) ?? [];
-
-  const unsatisfiedRequirements = requirements.filter((r) => !r.satisfied).length;
-  const needsReviewCount = requirements.filter((requirement) => requirement.hasNeedsReview).length;
-  const hasData = !!(parsed && gradStatus);
-
-  // Empty State
-  if (!hasData) {
-    return (
-      <DashboardPageShell>
-        <NextSeo title="대시보드" description="졸업 현황을 한눈에 확인하세요" noindex />
-        <WelcomeHeader studentId={parsed?.studentId} hasData={false} />
-        <EmptyState />
-      </DashboardPageShell>
-    );
-  }
+  const { parsed, gradStatus, outcomeRegenerationError, regenerateOutcome } = useGraduationStore();
+  // 저장된 성적표는 브라우저에만 있으므로 첫 화면은 서버와 같게 그린 뒤 채운다.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  useEnsureOutcome();
 
   return (
-    <DashboardPageShell>
-      <NextSeo title="대시보드" description="졸업 현황을 한눈에 확인하세요" noindex />
-      <WelcomeHeader
-        studentId={parsed.studentId}
-        remainingCredits={remainingCredits}
-        hasData={true}
-        actions={<UserInfoEditDialog open={userInfoDialogOpen} onOpenChange={setUserInfoDialogOpen} />}
+    <>
+      <NextSeo title="내 졸업" description="졸업까지 남은 학점과 요건" noindex />
+      {mounted && !parsed ? (
+        <EmptyState />
+      ) : mounted && gradStatus ? (
+        <Graduation gradStatus={gradStatus} />
+      ) : outcomeRegenerationError ? (
+        <div className="py-20 text-center">
+          <h1 className="text-2xl font-bold">졸업 요건을 계산하지 못했어요.</h1>
+          <p className="text-muted-foreground mt-2">성적표는 그대로 있어요.</p>
+          <Button className="mt-6" onClick={() => void regenerateOutcome()}>
+            다시 계산하기
+          </Button>
+        </div>
+      ) : (
+        <div aria-busy="true" aria-label="졸업 요건 계산 중">
+          <Skeleton className="h-14 w-72 max-w-full" />
+          <div className="mt-10 grid gap-4 md:grid-cols-3">
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={index} className="h-72" />
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+HomePage.getLayout = graduationLayout;
+
+function Graduation({ gradStatus }: { gradStatus: GradStatusExtended }) {
+  const { plan, past, takenCodes } = useGraduationPlan();
+  const { put, remove, replaceAll } = useGraduationPlanStore();
+  const isWide = useMediaQuery('(min-width: 1024px)');
+  const [userInfoOpen, setUserInfoOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [termChoice, setTermChoice] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PlanCourse | null>(null);
+  const [drawKey, setDrawKey] = useState(0);
+  const [pickRequest, setPickRequest] = useState(0);
+  const focusNext = useRef<string | null>(null);
+  const planRef = useRef<HTMLDivElement>(null);
+
+  const requirements = useMemo(
+    () => toRequirements(gradStatus, plan ? summarizeAreas(plan) : new Map()),
+    [gradStatus, plan],
+  );
+  const terms = useMemo(() => plan?.terms ?? [], [plan]);
+  const slots = useMemo(() => terms.flatMap((term) => term.slots.map((slot) => ({ slot, term: term.id }))), [terms]);
+  const selected = slots.find(({ slot }) => slot.id === selectedId && !slot.course);
+  // 시트가 닫히는 동안에도 내용이 남아 있어야 한다.
+  const lastSelected = useRef(selected);
+  if (selected) lastSelected.current = selected;
+  const plannedIn = useMemo(
+    () => new Map(slots.flatMap(({ slot, term }) => (slot.course ? [[slot.course.courseCode, term] as const] : []))),
+    [slots],
+  );
+  const activeTerm = terms.some((term) => term.id === termChoice) ? termChoice! : (terms[0]?.id ?? '');
+
+  // 담거나 빼면 누른 버튼이 사라진다. 키보드 위치를 같은 칸으로 돌려준다.
+  useEffect(() => {
+    if (!focusNext.current) return;
+    document.getElementById(slotDomId(focusNext.current))?.focus({ preventScroll: true });
+    focusNext.current = null;
+  });
+
+  const close = useCallback(() => {
+    focusNext.current = selectedId;
+    setSelectedId(null);
+    setPreview(null);
+  }, [selectedId]);
+
+  if (!plan) return null;
+
+  const notify = (title: string, before: Record<string, PlanCourse>) => {
+    setDrawKey((key) => key + 1);
+    toast({
+      title,
+      action: (
+        <ToastAction
+          altText="되돌리기"
+          onClick={() => {
+            replaceAll(before);
+            setDrawKey((key) => key + 1);
+          }}
+        >
+          되돌리기
+        </ToastAction>
+      ),
+    });
+  };
+
+  const pick = (slot: PlanSlot, course: PlanCourse) => {
+    const before = useGraduationPlanStore.getState().picks;
+    put(slot.id, { courseCode: course.courseCode, courseName: course.courseName, credit: course.credit });
+    setPreview(null);
+    // 넓은 화면에서는 이어서 다음 빈칸을 고른다.
+    const index = slots.findIndex((item) => item.slot.id === slot.id);
+    const next = [...slots.slice(index + 1), ...slots.slice(0, index)].find((item) => !item.slot.course);
+    if (isWide && selectedId) setSelectedId(next?.slot.id ?? null);
+    else {
+      focusNext.current = slot.id;
+      setSelectedId(null);
+    }
+    notify(`${course.courseName}, ${slots[index].term}에 담았어요`, before);
+  };
+
+  const select = (slot: PlanSlot) => {
+    const only = slot.source.courses;
+    if (only?.length === 1) return pick(slot, only[0]);
+    setPreview(null);
+    if (slot.id === selectedId) return close();
+    setSelectedId(slot.id);
+  };
+
+  const takeOut = (slot: PlanSlot) => {
+    const before = useGraduationPlanStore.getState().picks;
+    focusNext.current = slot.id;
+    remove(slot.pickId ?? slot.id);
+    notify(`${slot.course!.courseName}, 뺐어요`, before);
+  };
+
+  const { totalCredits, inProgressCredits = 0 } = gradStatus;
+  const unmet = requirements.filter((req) => !req.satisfied).length;
+  const done = gradStatus.overallStatus === 'satisfied';
+  const picker = (item: NonNullable<typeof selected>) => (
+    <CoursePicker
+      key={item.slot.id}
+      slot={item.slot}
+      recommendations={gradStatus.allRecommendations ?? NO_RECOMMENDATIONS}
+      takenCodes={takenCodes}
+      plannedIn={plannedIn}
+      onPick={(course) => pick(item.slot, course)}
+      onPreview={isWide ? setPreview : undefined}
+    />
+  );
+  const pickerTitle = (item: NonNullable<typeof selected>) => `${item.term} ${item.slot.label}`;
+
+  return (
+    <>
+      <header className="mb-4 flex flex-wrap items-end justify-between gap-x-10 gap-y-2 md:mb-8 md:gap-y-4">
+        <div>
+          <h1 className="text-3xl leading-snug font-bold sm:text-[2.75rem]" aria-live="polite">
+            {done ? (
+              <span className="flex items-center gap-4">
+                졸업 요건을 모두 채웠어요
+                <GradCap className="w-20" />
+              </span>
+            ) : plan.left > 0 ? (
+              <>
+                졸업까지 <PenCircle drawKey={drawKey}>{plan.left}학점</PenCircle>
+              </>
+            ) : plan.openSlots > 0 ? (
+              <>
+                남은 칸 <PenCircle drawKey={drawKey}>{plan.openSlots}개</PenCircle>
+              </>
+            ) : plan.planned > 0 ? (
+              '졸업까지 들을 과목을 다 골랐어요'
+            ) : unmet === 0 ? (
+              '성적이 나오면 졸업 요건을 모두 채워요'
+            ) : (
+              <>
+                확인할 요건 <PenCircle>{unmet}개</PenCircle>
+              </>
+            )}
+          </h1>
+        </div>
+        <nav aria-label="성적표와 요건 안내" className="flex flex-wrap gap-2">
+          {done && (
+            <Button asChild>
+              <Link href="/dashboard/graduation/certificate-builder">
+                <FileCheck aria-hidden="true" />
+                확인서 받기
+              </Link>
+            </Button>
+          )}
+          <Button asChild variant="outline">
+            <Link href="/dashboard/graduation/upload?new=1">
+              <Upload aria-hidden="true" />
+              성적표 바꾸기
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/dashboard/graduation/requirements-guide">
+              <BookOpen aria-hidden="true" />
+              요건 안내
+            </Link>
+          </Button>
+        </nav>
+      </header>
+
+      <GraduationOverview
+        totalCredits={totalCredits}
+        inProgressCredits={inProgressCredits}
+        creditsAtGraduation={totalCredits + plan.left + plan.planned}
+        editAcademicInfo={(className) => (
+          <UserInfoEditDialog
+            open={userInfoOpen}
+            onOpenChange={setUserInfoOpen}
+            trigger={
+              <Button variant="link" size="sm" className={className}>
+                고치기
+              </Button>
+            }
+          />
+        )}
       />
 
-      <section aria-labelledby="graduation-summary-title" className="mb-10">
-        <SectionHeader title="졸업 요약" description="지금 가장 중요한 진행 상황과 확인 항목을 먼저 보여드립니다." />
+      <RequirementsList
+        className="mb-12"
+        requirements={requirements}
+        onResolveNeedsReview={() => setUserInfoOpen(true)}
+        onPick={(slot) => {
+          setTermChoice(slots.find((item) => item.slot.id === slot.id)?.term ?? null);
+          setPreview(null);
+          setSelectedId(slot.id);
+          setPickRequest((count) => count + 1);
+          // 고르는 곳은 아래에 있다. 눌러도 아무 일이 없는 것처럼 보이지 않게 데려간다.
+          if (isWide)
+            requestAnimationFrame(() =>
+              planRef.current?.scrollIntoView({
+                block: 'start',
+                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+              }),
+            );
+        }}
+      />
 
-        <div className="grid gap-5 lg:grid-cols-12">
-          <OverallProgressCard
-            className="lg:col-span-8"
-            totalPercentage={totalPercentage}
-            totalCreditsEarned={totalCreditsEarned}
-            totalRequiredCredits={TOTAL_REQUIRED_CREDITS}
-            remainingCredits={remainingCredits}
-            completedCourses={completedCourses}
-          />
-
-          <section
-            aria-labelledby="attention-title"
-            className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-950"
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className={`flex h-9 w-9 items-center justify-center rounded-full ${
-                  unsatisfiedRequirements > 0
-                    ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-400'
-                    : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400'
-                }`}
+      <div ref={planRef} className="grid scroll-mt-6 gap-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0">
+          {terms.length > 0 && (
+            <SemesterPlan
+              terms={terms}
+              activeTerm={activeTerm}
+              onActiveTermChange={setTermChoice}
+              selectedId={selected?.slot.id ?? null}
+              preview={preview}
+              onSelect={select}
+              onRemove={takeOut}
+            />
+          )}
+        </div>
+        <div className="min-w-0">
+          <div className="lg:sticky lg:top-6">
+            {isWide && selected ? (
+              <PickerPanel
+                title={pickerTitle(selected)}
+                focusKey={`${selected.slot.id}:${pickRequest}`}
+                onClose={close}
               >
-                {unsatisfiedRequirements > 0 ? (
-                  <AlertTriangle aria-hidden="true" size={17} />
-                ) : (
-                  <CircleCheck aria-hidden="true" size={17} />
-                )}
-              </div>
-              <div>
-                <h3 id="attention-title" className="text-base font-semibold text-slate-950 dark:text-slate-50">
-                  확인할 항목
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">영역별 졸업요건 기준</p>
-              </div>
-            </div>
-
-            <div className="mt-7">
-              <p className="text-4xl font-bold tracking-tight text-slate-950 tabular-nums dark:text-slate-50">
-                {unsatisfiedRequirements}
-                <span className="ml-1.5 text-sm font-medium text-slate-500 dark:text-slate-400">개 미충족</span>
-              </p>
-              <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
-                {unsatisfiedRequirements > 0
-                  ? '학점과 필수 과목을 영역별로 확인해 주세요.'
-                  : '현재 계산된 졸업요건을 모두 충족했습니다.'}
-              </p>
-              {needsReviewCount > 0 && (
-                <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                  학적 정보 확인이 필요한 영역이 {needsReviewCount}개 있습니다.
-                </p>
-              )}
-            </div>
-
-            <a
-              href="#requirements"
-              className="mt-auto inline-flex touch-manipulation items-center gap-1.5 pt-6 text-sm font-semibold text-blue-700 transition-[transform,color] duration-150 ease-out hover:text-blue-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-none active:scale-[0.97] motion-reduce:transition-none dark:text-blue-400 dark:hover:text-blue-300"
-            >
-              영역별 현황 보기
-              <ArrowDown aria-hidden="true" size={15} />
-            </a>
-          </section>
+                {picker(selected)}
+              </PickerPanel>
+            ) : (
+              <PastTerms terms={past} />
+            )}
+          </div>
         </div>
+      </div>
 
-        <div className="mt-5 grid gap-5 md:grid-cols-2">
-          <GPACard
-            overallAverageGrade={overallAverageGrade}
-            majorAverageGrade={majorAverageGrade}
-            gradeDelta={gradeDelta}
-            gradesVisible={showGradeSummary}
-            onGradesVisibleChange={setShowGradeSummary}
-          />
-          <UserInfoCard
-            studentId={parsed.studentId}
-            entryYear={entryYear ?? null}
-            userMajor={userMajor}
-            userMinors={userMinors}
-          />
-        </div>
-      </section>
-
-      <section id="requirements" className="scroll-mt-6 pb-8">
-        <RequirementsList requirements={requirements} onResolveNeedsReview={() => setUserInfoDialogOpen(true)} />
-      </section>
-    </DashboardPageShell>
+      <Sheet open={!isWide && Boolean(selected)} onOpenChange={(open) => !open && close()}>
+        <SheetContent
+          side="bottom"
+          aria-describedby={undefined}
+          // 검색창에 바로 두면 휴대폰 자판이 목록을 가린다.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          className="flex h-[min(80dvh,40rem)] flex-col gap-3 px-4 pt-5 pb-[calc(1rem+env(safe-area-inset-bottom))] outline-none"
+        >
+          {lastSelected.current && (
+            <>
+              <SheetHeader>
+                <SheetTitle>{pickerTitle(lastSelected.current)}</SheetTitle>
+              </SheetHeader>
+              {picker(lastSelected.current)}
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }

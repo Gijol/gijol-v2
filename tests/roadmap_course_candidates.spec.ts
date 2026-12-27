@@ -48,7 +48,7 @@ describe('roadmap course candidate interface', () => {
     const files = [
       'pages/dashboard/roadmap/[slug].tsx',
       'pages/dashboard/roadmap/create.tsx',
-      'features/roadmap/CourseDetailSheet.tsx',
+      'features/course-catalog/components/course-detail-sheet.tsx',
     ];
 
     files.forEach((file) => {
@@ -56,7 +56,10 @@ describe('roadmap course candidate interface', () => {
       expect(source).not.toContain("fetch('/api/courses')");
     });
 
-    const detailSource = readFileSync(path.join(process.cwd(), 'features/roadmap/CourseDetailSheet.tsx'), 'utf8');
+    const detailSource = readFileSync(
+      path.join(process.cwd(), 'features/course-catalog/components/course-detail-sheet.tsx'),
+      'utf8',
+    );
     expect(detailSource).not.toContain('CourseDB');
   });
 });

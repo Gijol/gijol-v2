@@ -1,30 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Settings } from 'lucide-react';
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@components/ui/dialog';
 import { Button } from '@components/ui/button';
-import { Label } from '@components/ui/label';
-import { Input } from '@components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@components/ui/select';
-import { MultiSelect } from '@components/ui/multi-select';
-import { MinorDeclarationTermFields } from '@components/dashboard/minor-declaration-term-fields';
-import { MAJOR_OPTIONS, MINOR_OPTIONS } from '@const/major-minor-options';
+import {
+  AcademicProgramFields,
+  toProgramPayload,
+  type AcademicPrograms,
+} from '@components/dashboard/academic-program-fields';
 import { useGraduationStore } from '../../lib/stores/useGraduationStore';
 import { gradStatusFetchFn } from '@utils/graduation/grad-status-helper';
 import { useToast } from '@components/ui/use-toast';
-import type { MinorDeclarationTerms } from '@lib/types/grad';
-import { pruneMinorDeclarationTerms } from '@utils/graduation/minor-declaration-terms';
 
 interface UserInfoEditDialogProps {
   open?: boolean;
@@ -38,7 +26,9 @@ export function UserInfoEditDialog({ open: controlledOpen, onOpenChange, trigger
     parsed,
     userMajor,
     userMinors,
-    minorDeclarationTerms: storedMinorDeclarationTerms,
+    minorDeclarationTerms,
+    doubleMajors,
+    advancedMajor,
     entryYear,
     updateAcademicContext,
   } = useGraduationStore();
@@ -47,30 +37,24 @@ export function UserInfoEditDialog({ open: controlledOpen, onOpenChange, trigger
   const open = controlledOpen ?? internalOpen;
   const setOpen = onOpenChange ?? setInternalOpen;
 
-  // Form states
-  const [year, setYear] = useState<number>(entryYear ?? new Date().getFullYear());
-  const [major, setMajor] = useState<string>(userMajor);
-  const [minors, setMinors] = useState<string[]>(userMinors ?? []);
-  const [minorDeclarationTerms, setMinorDeclarationTerms] = useState<MinorDeclarationTerms>({});
+  const [programs, setPrograms] = useState<AcademicPrograms | null>(null);
 
-  // Reset form when dialog opens
-  const handleOpenChange = (isOpen: boolean) => {
-    if (isOpen) {
-      setYear(entryYear ?? 2020);
-      setMajor(userMajor);
-      setMinors(userMinors ?? []);
-      setMinorDeclarationTerms(pruneMinorDeclarationTerms(storedMinorDeclarationTerms, userMinors ?? []));
-    }
-    setOpen(isOpen);
-  };
-
-  const handleChangeMinors = (nextMinors: string[]) => {
-    setMinors(nextMinors);
-    setMinorDeclarationTerms((prev) => pruneMinorDeclarationTerms(prev, nextMinors));
-  };
+  // 바깥에서 open 값만 바꿔 여는 경우에도 저장된 학적 정보로 다시 채운다.
+  useEffect(() => {
+    if (!open) return setPrograms(null);
+    setPrograms({
+      entryYear: entryYear ?? 2020,
+      major: userMajor,
+      minors: userMinors ?? [],
+      doubleMajors: doubleMajors ?? [],
+      advancedMajor: advancedMajor ?? false,
+      terms: minorDeclarationTerms ?? {},
+    });
+    // 열릴 때의 값만 필요하다. 저장 중 store가 바뀌어도 입력을 덮어쓰지 않는다.
+  }, [open]);
 
   const handleSave = async () => {
-    if (!parsed) return;
+    if (!parsed || !programs) return;
     setSaving(true);
 
     try {
@@ -78,44 +62,28 @@ export function UserInfoEditDialog({ open: controlledOpen, onOpenChange, trigger
 
       if (!takenCourses || takenCourses.length === 0) {
         toast({
-          title: '오류',
-          description: '수강 내역 정보가 없습니다. 성적표를 먼저 업로드해주세요.',
+          title: '성적표를 먼저 올려 주세요',
           variant: 'destructive',
         });
         return;
       }
 
-      const finalMinorDeclarationTerms = pruneMinorDeclarationTerms(minorDeclarationTerms, minors);
+      const context = { entryYear: programs.entryYear, userMajor: programs.major, ...toProgramPayload(programs) };
 
-      const payload = {
-        entryYear: year,
-        takenCourses,
-        userMajor: major,
-        userMinors: minors,
-        minorDeclarationTerms: finalMinorDeclarationTerms,
-      };
+      const grad = await gradStatusFetchFn({ takenCourses, ...context });
 
-      const grad = await gradStatusFetchFn(payload);
-
-      updateAcademicContext({
-        gradStatus: grad,
-        userMajor: major,
-        userMinors: minors,
-        minorDeclarationTerms: finalMinorDeclarationTerms,
-        entryYear: year,
-      });
+      updateAcademicContext({ gradStatus: grad, ...context });
 
       toast({
-        title: '저장 완료',
-        description: '회원 정보와 졸업 요건이 업데이트되었습니다.',
+        title: '바뀐 정보로 다시 계산했어요',
       });
 
       setOpen(false);
     } catch (e) {
       console.error(e);
       toast({
-        title: '저장 실패',
-        description: '정보를 업데이트하는 중 오류가 발생했습니다.',
+        title: '저장하지 못했어요',
+        description: '입력한 내용은 그대로 있어요. 잠시 후 다시 눌러 주세요.',
         variant: 'destructive',
       });
     } finally {
@@ -124,88 +92,20 @@ export function UserInfoEditDialog({ open: controlledOpen, onOpenChange, trigger
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button
-            variant="outline"
-            className="h-10 touch-manipulation rounded-lg border-slate-300 bg-white px-4 font-semibold text-slate-700 shadow-none hover:border-slate-400 hover:bg-slate-50 hover:text-slate-950 focus-visible:ring-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-900 dark:hover:text-white"
-          >
-            <Settings aria-hidden="true" className="h-4 w-4" />
-            학적 정보 수정
-          </Button>
-        )}
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-[560px]">
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger ?? <Button variant="outline">학적 정보 고치기</Button>}</DialogTrigger>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>내 정보 수정</DialogTitle>
-          <DialogDescription>입학년도, 전공, 부전공 정보를 수정하면 졸업 요건이 다시 계산됩니다.</DialogDescription>
+          <DialogTitle>학적 정보 고치기</DialogTitle>
         </DialogHeader>
-        <div className="grid gap-4 py-4">
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="year" className="text-right">
-              입학년도
-            </Label>
-            <Input
-              id="year"
-              type="number"
-              value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
-              className="col-span-3"
-            />
+        {programs && (
+          <div className="py-2">
+            <AcademicProgramFields value={programs} onChange={setPrograms} idPrefix="edit" portalled={false} />
           </div>
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="major" className="text-right">
-              전공
-            </Label>
-            <div className="col-span-3">
-              <Select value={major} onValueChange={setMajor}>
-                <SelectTrigger>
-                  <SelectValue placeholder="전공 선택" />
-                </SelectTrigger>
-                <SelectContent className="max-h-[200px]">
-                  {MAJOR_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="minors" className="text-right">
-              부전공
-            </Label>
-            <div className="col-span-3">
-              <MultiSelect
-                id="minors"
-                options={MINOR_OPTIONS}
-                selected={minors}
-                onChange={handleChangeMinors}
-                placeholder="부전공 선택…"
-                searchPlaceholder="부전공명 검색…"
-                optionName="부전공"
-                ariaLabel="부전공 선택"
-                portalled={false}
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-4 items-start gap-4">
-            <div className="hidden sm:block" />
-            <div className="col-span-4 sm:col-span-3">
-              <MinorDeclarationTermFields
-                selectedMinors={minors}
-                terms={minorDeclarationTerms}
-                onChange={setMinorDeclarationTerms}
-                compact
-              />
-            </div>
-          </div>
-        </div>
+        )}
         <DialogFooter>
-          <Button type="submit" onClick={handleSave} disabled={saving}>
-            {saving ? '저장 중…' : '저장하기'}
+          <Button type="submit" onClick={handleSave} disabled={saving || !programs || programs.entryYear < 2018}>
+            {saving ? '저장하는 중' : '저장'}
           </Button>
         </DialogFooter>
       </DialogContent>

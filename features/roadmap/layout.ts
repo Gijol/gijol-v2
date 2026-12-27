@@ -2,9 +2,9 @@ import type { Edge, Node } from 'reactflow';
 import type { CourseNodeData } from './types';
 
 export const CARD_WIDTH = 224;
-export const CARD_HEIGHT = 116;
-export const COLUMN_WIDTH = 336;
-export const ROW_HEIGHT = 164;
+export const CARD_HEIGHT = 92;
+export const COLUMN_WIDTH = 304;
+export const ROW_HEIGHT = 128;
 export const SEMESTERS = ['1-1', '1-2', '2-1', '2-2', '3-1', '3-2', '4-1', '4-2'];
 
 /** Semester rank is fixed; barycenter sweeps order courses within each rank. */
@@ -40,7 +40,7 @@ export function layoutRoadmap(input: Node<CourseNodeData>[], edges: Edge[]): Nod
       type: 'semesterHeader',
       position: { x, y: 20 },
       data: {
-        label: semester === '미지정' ? '학기 미지정' : `${semester[0]}학년 · ${semester[2]}학기`,
+        label: semester === '미지정' ? '학기 미지정' : `${semester[0]}학년 ${semester[2]}학기`,
         width: CARD_WIDTH,
       },
       draggable: false,
@@ -53,7 +53,7 @@ export function layoutRoadmap(input: Node<CourseNodeData>[], edges: Edge[]): Nod
       ...groups[column].map((node, row) => ({
         ...node,
         type: 'customCourseNode',
-        position: { x, y: 100 + row * ROW_HEIGHT },
+        position: { x, y: 84 + row * ROW_HEIGHT },
         width: CARD_WIDTH,
         height: CARD_HEIGHT,
         style: { ...node.style, width: CARD_WIDTH, height: CARD_HEIGHT },

@@ -63,6 +63,13 @@ export const CATALOG_SOURCE_LAYERS = defineCatalogSourceLayers([
     description: '영어 I 개편 전 이수 인정 근거: 인쇄 18쪽(PDF 19쪽)의 신입생 영어 또는 발표와 토론',
   },
   {
+    id: 'gist-bachelor-manual-2022',
+    label: 'GIST 학사편람 2022',
+    manualYear: 2022,
+    sourcePath: 'docs/bachelor_manual/2022_manual.pdf',
+    description: '물리·문화기술 부전공의 선언 시점별 필수과목: 인쇄 26~27쪽(PDF 14쪽)',
+  },
+  {
     id: 'gist-bachelor-manual-2024',
     label: 'GIST 학사편람 2024',
     manualYear: 2024,

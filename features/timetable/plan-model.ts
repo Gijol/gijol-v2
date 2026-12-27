@@ -66,7 +66,7 @@ export function candidateToSelectedSection(candidate: TimetableCourseCandidate):
   return {
     id: candidate.selectedSection.sectionKey,
     section: snapshotToSectionOffering(candidate.selectedSection.snapshot),
-    color: candidate.color ?? '#eff6ff|#60a5fa',
+    color: candidate.color ?? '#E9EFFD|#8FA6DE',
   };
 }
 

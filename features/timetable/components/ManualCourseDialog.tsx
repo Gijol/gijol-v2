@@ -1,6 +1,4 @@
 import React, { useRef, useState } from 'react';
-import { Plus, WandSparkles } from 'lucide-react';
-
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,7 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useTimetablePlanStore } from '@/lib/stores/timetable-plan.store';
 import type { Meeting, SectionOffering } from '@/lib/types/timetable';
 
@@ -39,7 +37,6 @@ export function ManualCourseDialog({ planId }: ManualCourseDialogProps) {
   const [open, setOpen] = useState(false);
   const [courseCode, setCourseCode] = useState('');
   const [title, setTitle] = useState('');
-  const [section, setSection] = useState('직접');
   const [credits, setCredits] = useState('3');
   const [instructor, setInstructor] = useState('');
   const [day, setDay] = useState<Meeting['day']>('MON');
@@ -55,7 +52,6 @@ export function ManualCourseDialog({ planId }: ManualCourseDialogProps) {
   const reset = () => {
     setCourseCode('');
     setTitle('');
-    setSection('직접');
     setCredits('3');
     setInstructor('');
     setDay('MON');
@@ -70,23 +66,23 @@ export function ManualCourseDialog({ planId }: ManualCourseDialogProps) {
     const normalizedCode = courseCode.trim().toUpperCase();
     const normalizedTitle = title.trim();
     const creditValue = Number(credits);
-    if (!normalizedCode) {
-      setFormError({ field: 'courseCode', message: '과목 코드를 입력해 주세요. 예: AI5003' });
-      courseCodeRef.current?.focus();
-      return;
-    }
     if (!normalizedTitle) {
       setFormError({ field: 'title', message: '과목명을 입력해 주세요.' });
       titleRef.current?.focus();
       return;
     }
+    if (!normalizedCode) {
+      setFormError({ field: 'courseCode', message: '과목번호를 입력해 주세요.' });
+      courseCodeRef.current?.focus();
+      return;
+    }
     if (!Number.isFinite(creditValue) || creditValue < 0) {
-      setFormError({ field: 'credits', message: '학점은 0 이상의 숫자로 입력해 주세요.' });
+      setFormError({ field: 'credits', message: '0 이상의 숫자를 입력해 주세요.' });
       creditsRef.current?.focus();
       return;
     }
     if ((start || end) && (!start || !end || start >= end)) {
-      setFormError({ field: 'time', message: '시작 시간보다 늦은 종료 시간을 입력해 주세요.' });
+      setFormError({ field: 'time', message: '종료 시간은 시작 시간보다 늦어야 해요.' });
       startRef.current?.focus();
       return;
     }
@@ -96,7 +92,7 @@ export function ManualCourseDialog({ planId }: ManualCourseDialogProps) {
       no: -1,
       department: '사용자 추가',
       course_code: normalizedCode,
-      section: section.trim() || '직접',
+      section: '직접',
       title: normalizedTitle,
       category: '직접 추가',
       subcategory: null,
@@ -114,94 +110,73 @@ export function ManualCourseDialog({ planId }: ManualCourseDialogProps) {
     reset();
   };
 
+  const errorId = (field: ManualCourseErrorField) => `manual-${field}-error`;
+  const errorProps = (field: ManualCourseErrorField) => ({
+    'aria-invalid': formError?.field === field,
+    'aria-describedby': formError?.field === field ? errorId(field) : undefined,
+  });
+  const errorText = (field: ManualCourseErrorField) =>
+    formError?.field === field && (
+      <p id={errorId(field)} role="alert" className="text-destructive text-sm">
+        {formError.message}
+      </p>
+    );
+  const clearError = (field: ManualCourseErrorField) => {
+    if (formError?.field === field) setFormError(null);
+  };
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="h-9 border-slate-200 bg-white font-semibold text-slate-700">
-          <Plus aria-hidden="true" size={16} />
-          직접 추가
-        </Button>
+        <Button variant="outline">직접 추가</Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto overscroll-contain">
+      <DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto overscroll-contain">
         <DialogHeader>
-          <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-            <WandSparkles aria-hidden="true" size={18} />
-          </div>
-          <DialogTitle className="text-xl font-bold tracking-tight">원천에 없는 과목 추가</DialogTitle>
-          <DialogDescription>
-            공식 강의 목록에 아직 없거나 수정 대기 중인 과목을 이 시간표에만 저장합니다.
-          </DialogDescription>
+          <DialogTitle>목록에 없는 과목 추가</DialogTitle>
+          <DialogDescription>과목명, 과목번호, 학점만 있으면 돼요.</DialogDescription>
         </DialogHeader>
-        <form id="manual-course-form" className="grid gap-5 sm:grid-cols-2" onSubmit={handleSubmit} noValidate>
-          <div className="space-y-1.5">
-            <Label htmlFor="manual-code">과목 코드</Label>
-            <Input
-              id="manual-code"
-              ref={courseCodeRef}
-              name="manual-course-code"
-              autoComplete="off"
-              spellCheck={false}
-              aria-invalid={formError?.field === 'courseCode'}
-              aria-describedby={formError?.field === 'courseCode' ? 'manual-code-error' : undefined}
-              required
-              value={courseCode}
-              onChange={(event) => {
-                setCourseCode(event.target.value);
-                if (formError?.field === 'courseCode') setFormError(null);
-              }}
-              placeholder="예: AI5003…"
-            />
-            {formError?.field === 'courseCode' && (
-              <p id="manual-code-error" className="text-xs font-bold text-red-700" role="alert">
-                {formError.message}
-              </p>
-            )}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="manual-section">분반</Label>
-            <Input
-              id="manual-section"
-              name="manual-section"
-              autoComplete="off"
-              aria-invalid={formError?.field === 'title'}
-              aria-describedby={formError?.field === 'title' ? 'manual-title-error' : undefined}
-              spellCheck={false}
-              value={section}
-              onChange={(event) => setSection(event.target.value)}
-              placeholder="예: 01…"
-            />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
+        <form id="manual-course-form" className="grid grid-cols-2 gap-4" onSubmit={handleSubmit} noValidate>
+          <div className="col-span-2 space-y-1.5">
             <Label htmlFor="manual-title">과목명</Label>
             <Input
               id="manual-title"
               ref={titleRef}
-              name="manual-title"
               autoComplete="off"
               required
               value={title}
               onChange={(event) => {
                 setTitle(event.target.value);
-                if (formError?.field === 'title') setFormError(null);
+                clearError('title');
               }}
-              placeholder="예: 인공지능 원론…"
+              {...errorProps('title')}
             />
-            {formError?.field === 'title' && (
-              <p id="manual-title-error" className="text-xs font-bold text-red-700" role="alert">
-                {formError.message}
-              </p>
-            )}
+            {errorText('title')}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="manual-code">과목번호</Label>
+            <Input
+              id="manual-code"
+              ref={courseCodeRef}
+              autoComplete="off"
+              spellCheck={false}
+              required
+              placeholder="AI5003"
+              value={courseCode}
+              onChange={(event) => {
+                setCourseCode(event.target.value);
+                clearError('courseCode');
+              }}
+              {...errorProps('courseCode')}
+            />
+            {errorText('courseCode')}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="manual-credits">학점</Label>
             <Input
               id="manual-credits"
               ref={creditsRef}
-              name="manual-credits"
               autoComplete="off"
               inputMode="decimal"
-              aria-invalid={formError?.field === 'credits'}
-              aria-describedby={formError?.field === 'credits' ? 'manual-credits-error' : undefined}
               min="0"
               step="0.5"
               type="number"
@@ -209,101 +184,71 @@ export function ManualCourseDialog({ planId }: ManualCourseDialogProps) {
               value={credits}
               onChange={(event) => {
                 setCredits(event.target.value);
-                if (formError?.field === 'credits') setFormError(null);
+                clearError('credits');
               }}
+              {...errorProps('credits')}
             />
-            {formError?.field === 'credits' && (
-              <p id="manual-credits-error" className="text-xs font-bold text-red-700" role="alert">
-                {formError.message}
-              </p>
-            )}
+            {errorText('credits')}
           </div>
+          <div className="col-span-2 space-y-1.5 sm:col-span-1">
+            <Label htmlFor="manual-day">요일</Label>
+            <NativeSelect
+              id="manual-day"
+              value={day}
+              onChange={(event) => setDay(event.target.value as Meeting['day'])}
+            >
+              {DAYS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="col-span-2 grid grid-cols-2 gap-4 sm:col-span-1 sm:gap-2">
+            {(
+              [
+                ['manual-start', '시작', start, setStart, startRef],
+                ['manual-end', '종료', end, setEnd, undefined],
+              ] as const
+            ).map(([id, label, value, setValue, ref]) => (
+              <div key={id} className="min-w-0 space-y-1.5">
+                <Label htmlFor={id}>{label}</Label>
+                <Input
+                  id={id}
+                  ref={ref}
+                  type="time"
+                  className="px-2"
+                  value={value}
+                  onChange={(event) => {
+                    setValue(event.target.value);
+                    clearError('time');
+                  }}
+                  {...errorProps('time')}
+                />
+              </div>
+            ))}
+          </div>
+          {formError?.field === 'time' && <div className="col-span-2">{errorText('time')}</div>}
           <div className="space-y-1.5">
-            <Label htmlFor="manual-instructor">담당교수 (선택)</Label>
+            <Label htmlFor="manual-instructor">교수</Label>
             <Input
               id="manual-instructor"
-              name="manual-instructor"
               autoComplete="off"
               value={instructor}
               onChange={(event) => setInstructor(event.target.value)}
-              placeholder="예: 홍길동…"
             />
           </div>
           <div className="space-y-1.5">
-            <Label>요일 (선택)</Label>
-            <Select name="manual-day" value={day} onValueChange={(value) => setDay(value as Meeting['day'])}>
-              <SelectTrigger aria-label="요일">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {DAYS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="manual-room">강의실</Label>
+            <Input id="manual-room" autoComplete="off" value={room} onChange={(event) => setRoom(event.target.value)} />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="manual-room">강의실 (선택)</Label>
-            <Input
-              id="manual-room"
-              name="manual-room"
-              autoComplete="off"
-              value={room}
-              onChange={(event) => setRoom(event.target.value)}
-              placeholder="예: A동 101호…"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="manual-start">시작 시간 (선택)</Label>
-            <Input
-              id="manual-start"
-              ref={startRef}
-              name="manual-start"
-              autoComplete="off"
-              type="time"
-              aria-invalid={formError?.field === 'time'}
-              aria-describedby={formError?.field === 'time' ? 'manual-time-error' : undefined}
-              value={start}
-              onChange={(event) => {
-                setStart(event.target.value);
-                if (formError?.field === 'time') setFormError(null);
-              }}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="manual-end">종료 시간 (선택)</Label>
-            <Input
-              id="manual-end"
-              name="manual-end"
-              autoComplete="off"
-              type="time"
-              aria-invalid={formError?.field === 'time'}
-              aria-describedby={formError?.field === 'time' ? 'manual-time-error' : undefined}
-              value={end}
-              onChange={(event) => {
-                setEnd(event.target.value);
-                if (formError?.field === 'time') setFormError(null);
-              }}
-            />
-            {formError?.field === 'time' && (
-              <p id="manual-time-error" className="text-xs font-bold text-red-700" role="alert">
-                {formError.message}
-              </p>
-            )}
-          </div>
-          <p className="text-xs font-medium text-slate-500 sm:col-span-2">
-            시간 정보가 없으면 ‘시간 미정’ 과목으로 별도 표시됩니다. 공식 원천이 갱신되어도 직접 추가한 스냅샷은
-            유지됩니다.
-          </p>
         </form>
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)}>
             취소
           </Button>
-          <Button type="submit" form="manual-course-form" className="bg-blue-600 font-semibold hover:bg-blue-700">
-            시간표에 추가
+          <Button type="submit" form="manual-course-form">
+            추가
           </Button>
         </DialogFooter>
       </DialogContent>

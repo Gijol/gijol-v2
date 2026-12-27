@@ -2,6 +2,7 @@ import type { UserStatusType } from '@lib/types/index';
 import type { CourseListWithPeriod } from '@utils/status';
 import type { CourseWithGradeStatusType } from '@lib/types/score-status';
 import type { HasGradeAndCredit } from './credits';
+import { normalizeSemester, semesterOrder } from './semester';
 
 export { isEarnedCreditCourse, sumEarnedCredits } from './credits';
 export type { HasGradeAndCredit } from './credits';
@@ -26,6 +27,13 @@ const GRADE_POINT_45: Record<string, number> = {
   U: NaN,
 };
 
+const gradePoint = (grade: unknown): number =>
+  GRADE_POINT_45[
+    String(grade ?? '')
+      .trim()
+      .toUpperCase()
+  ];
+
 type HasCourseCode = {
   courseCode?: string | null;
 };
@@ -43,8 +51,7 @@ export function truncateGradeAverage(value: number): number {
 export function calcAverageGrade<T extends HasGradeAndCredit>(courses: T[]): number | null {
   const graded = courses.filter((c) => {
     if (c.creditRecognition) return false; // Manual p.208: transferred grades are excluded from GPA.
-    const g = String(c.grade ?? '').toUpperCase();
-    return g && !Number.isNaN(GRADE_POINT_45[g]);
+    return Number.isFinite(gradePoint(c.grade)); // P, S, W처럼 평점이 없는 성적은 뺀다.
   });
 
   if (!graded.length) return null;
@@ -53,11 +60,8 @@ export function calcAverageGrade<T extends HasGradeAndCredit>(courses: T[]): num
   let totalCredits = 0;
 
   graded.forEach((c) => {
-    const g = String(c.grade ?? '').toUpperCase();
-    const p = GRADE_POINT_45[g];
-    if (Number.isNaN(p)) return;
     const cr = Number(c.credit) || 0;
-    totalPoints += p * cr;
+    totalPoints += gradePoint(c.grade) * cr;
     totalCredits += cr;
   });
 
@@ -86,8 +90,6 @@ export function calcAverageGradeForCourseCodes<T extends HasGradeAndCredit & Has
 type ParsedCourseRow = {
   year: number;
   semester: string;
-  semester_idx?: number;
-  semester_str?: string;
   credit: number;
   grade?: string | null;
   courseCode?: string;
@@ -96,28 +98,13 @@ type ParsedCourseRow = {
   [key: string]: any;
 };
 
-function inferSemesterIdx(sem: string): number {
-  if (/3|여름|summer/i.test(sem)) return 15;
-  if (/4|겨울|winter/i.test(sem)) return 25;
-  if (/1/.test(sem)) return 10;
-  if (/2/.test(sem)) return 20;
-  return 0;
-}
-
-function inferSemesterStr(sem: string): string {
-  if (sem.includes('학기')) return sem;
-  return sem;
-}
-
 // UserStatusType -> CourseListWithPeriod[]
 export function buildCourseListWithPeriod(parsed: UserStatusType | null): CourseListWithPeriod[] {
   if (!parsed || !parsed.userTakenCourseList) return [];
 
   const rows: ParsedCourseRow[] = parsed.userTakenCourseList.map((c: any) => ({
     year: Number(c.year) || 0,
-    semester: c.semester || '',
-    semester_idx: Number(c.semester_idx ?? 0) || undefined,
-    semester_str: c.semester_str || c.semester || '',
+    semester: normalizeSemester(c.semester),
     credit: Number(c.credit) || 0,
     grade: c.grade ?? null,
     courseCode: c.courseCode ?? c.code ?? '',
@@ -137,13 +124,11 @@ export function buildCourseListWithPeriod(parsed: UserStatusType | null): Course
     const [yStr, sem] = key.split('-');
     const year = Number(yStr) || 0;
     const avg = calcAverageGrade(list);
-    const semester_idx = list[0]?.semester_idx ?? inferSemesterIdx(sem);
-    const semester_str = list[0]?.semester_str || inferSemesterStr(sem);
 
     return {
       year,
-      semester_idx,
-      semester_str,
+      semester_idx: semesterOrder(sem),
+      semester_str: sem,
       grade: avg ?? 0,
       userTakenCourseList: list as any as CourseWithGradeStatusType[],
     };

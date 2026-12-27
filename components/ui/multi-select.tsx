@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils';
 export type Option = {
   label: string;
   value: string;
+  group?: string;
+  description?: string;
 };
 
 interface MultiSelectProps {
@@ -42,7 +44,8 @@ export function MultiSelect({
   const filteredOptions = options.filter(
     (option) =>
       option.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      option.value.toLowerCase().includes(searchTerm.toLowerCase()),
+      option.value.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      option.group?.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
   const handleSelect = (value: string) => {
@@ -68,18 +71,13 @@ export function MultiSelect({
           aria-label={ariaLabel || placeholder}
           aria-expanded={open}
           className={cn(
-            'border-input ring-offset-background flex min-h-10 w-full touch-manipulation items-center gap-2 rounded-md border border-slate-300 bg-transparent px-3 py-2 text-left text-sm shadow-sm transition-[background-color,border-color,color] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-none dark:border-slate-700 dark:hover:bg-slate-900',
+            'border-input hover:border-primary focus-visible:border-primary aria-expanded:border-primary bg-background flex min-h-11 w-full touch-manipulation items-center gap-2 rounded-lg border px-3 py-2 text-left text-base transition-colors',
             className,
           )}
         >
           <span className={cn('min-w-0 flex-1 truncate', selected.length === 0 && 'text-muted-foreground')}>
             {selectedLabels.length > 0 ? selectedLabels.join(', ') : placeholder}
           </span>
-          {selected.length > 0 && (
-            <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-blue-700 tabular-nums dark:bg-blue-950 dark:text-blue-300">
-              {selected.length}
-            </span>
-          )}
           <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
@@ -88,7 +86,7 @@ export function MultiSelect({
         className="z-[100] w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] min-w-[18rem] overflow-hidden p-0"
         align="start"
       >
-        <div className="flex items-center gap-2 border-b border-slate-200 px-3 dark:border-slate-800">
+        <div className="flex items-center gap-2 border-b border-slate-200 px-3">
           <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />
           <input
             name="multi-select-search"
@@ -107,42 +105,44 @@ export function MultiSelect({
           aria-multiselectable="true"
         >
           {filteredOptions.length === 0 ? (
-            <p className="text-muted-foreground py-8 text-center text-sm">검색 결과가 없습니다.</p>
+            <p className="text-muted-foreground py-8 text-center text-sm">찾는 이름이 없어요.</p>
           ) : (
-            filteredOptions.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="option"
-                aria-selected={selected.includes(option.value)}
-                className={cn(
-                  'hover:bg-accent hover:text-accent-foreground relative flex min-h-9 w-full touch-manipulation items-center rounded-md px-2.5 py-2 text-left text-sm transition-colors focus-visible:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:focus-visible:bg-blue-950',
-                  selected.includes(option.value) && 'bg-accent/50',
+            filteredOptions.map((option, index) => (
+              <React.Fragment key={option.value}>
+                {option.group && option.group !== filteredOptions[index - 1]?.group && (
+                  <p
+                    role="presentation"
+                    className="flex items-baseline justify-between gap-2 px-2.5 pt-3 pb-1 text-xs font-bold text-slate-700 first:pt-1.5"
+                  >
+                    {option.group}
+                    {option.description && <span className="font-normal text-slate-500">{option.description}</span>}
+                  </p>
                 )}
-                onClick={() => handleSelect(option.value)}
-              >
-                <div
-                  className={cn(
-                    'border-primary mr-2 flex h-4 w-4 items-center justify-center rounded-sm border',
-                    selected.includes(option.value)
-                      ? 'bg-primary text-primary-foreground'
-                      : 'opacity-50 [&_svg]:invisible',
-                  )}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={selected.includes(option.value)}
+                  className="hover:bg-accent relative flex min-h-11 w-full touch-manipulation items-center rounded-md px-2.5 py-2 text-left text-base"
+                  onClick={() => handleSelect(option.value)}
                 >
-                  <Check aria-hidden="true" className="h-4 w-4" />
-                </div>
-                <span className="min-w-0 flex-1 truncate">{option.label}</span>
-              </button>
+                  <div
+                    className={cn(
+                      'border-input mr-2.5 flex size-5 items-center justify-center rounded-sm border',
+                      selected.includes(option.value)
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : '[&_svg]:invisible',
+                    )}
+                  >
+                    <Check aria-hidden="true" className="h-4 w-4" />
+                  </div>
+                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                </button>
+              </React.Fragment>
             ))
           )}
         </div>
-        <p
-          className="border-t border-slate-200 px-3 py-2 text-xs font-medium text-slate-500 tabular-nums dark:border-slate-800 dark:text-slate-400"
-          aria-live="polite"
-        >
-          {searchTerm
-            ? `검색 결과 ${filteredOptions.length}개 / 전체 ${options.length}개 ${optionName}`
-            : `전체 ${options.length}개 ${optionName}`}
+        <p className="sr-only" aria-live="polite">
+          {searchTerm && `검색 결과 ${filteredOptions.length}개`}
         </p>
       </PopoverContent>
     </Popover>

@@ -23,9 +23,8 @@ function now(): number {
   return Date.now();
 }
 
-function createDefaultPlanName(term: string, index: number): string {
-  return `${term} 대안 ${index}`;
-}
+/** 학기는 화면에서 따로 적으므로 이름에 넣지 않는다. */
+const createDefaultPlanName = (index: number): string => `시간표 ${index}`;
 
 function reasonKey(reason: TimetableCandidateReason): string {
   return [reason.kind, reason.sourceId ?? '', reason.label].join('|');
@@ -156,7 +155,7 @@ export const useTimetablePlanStore = create<TimetablePlanState>()(
           const plan: TimetablePlanAlternative = {
             id: planId,
             term,
-            name: createDefaultPlanName(term, planIndex),
+            name: createDefaultPlanName(planIndex),
             status: getPlanStatus(group.sectionInfoStatus),
             candidates: [],
             preferredFreeTimes: [],
@@ -219,7 +218,8 @@ export const useTimetablePlanStore = create<TimetablePlanState>()(
           if (!group) return { plans: remainingPlans };
 
           const nextPlanIds = group.planIds.filter((id) => id !== planId);
-          const nextRepresentative = group.representativePlanId === planId ? nextPlanIds[0] : group.representativePlanId;
+          const nextRepresentative =
+            group.representativePlanId === planId ? nextPlanIds[0] : group.representativePlanId;
 
           return {
             plans: remainingPlans,
@@ -273,7 +273,9 @@ export const useTimetablePlanStore = create<TimetablePlanState>()(
         set((state) => ({
           plans: updatePlan(state.plans, planId, (plan) => {
             const timestamp = now();
-            const existing = plan.candidates.find((candidate) => candidate.normalizedCourseCode === normalizedCourseCode);
+            const existing = plan.candidates.find(
+              (candidate) => candidate.normalizedCourseCode === normalizedCourseCode,
+            );
             if (existing) {
               candidateId = existing.id;
               return {

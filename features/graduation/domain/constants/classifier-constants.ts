@@ -185,6 +185,14 @@ export const HUMANITY_KEYWORDS = [
 
 // HUS (문사철) - 문학, 역사, 철학 관련 과목
 export const HUS_COURSES = new Set<string>([
+  // 2026 편람 교과목 표 및 수강신청 시스템 HUS 이수구분으로 확인한 과목
+  'HS2531', // AI 픽션
+  'HS2600', // 미술사의 이해
+  'HS2619', // 예술과 철학: 미학적 상상력
+  'HS2622', // 미학과 예술의 이해
+  'HS2623', // 고대 철학의 이해
+  'HS2624', // 서양철학사의 이해
+  'HS3611', // 과학기술과 현대세계
   'HS2502', // 한국문학사의 쟁점
   'HS2503', // 한국현대소설의 이해
   'HS2505', // 고전시가의 이해
@@ -291,6 +299,14 @@ export const HUS_COURSES = new Set<string>([
 
 // PPE (철사과) - 철학, 정치, 경제, 사회 관련 과목
 export const PPE_COURSES = new Set<string>([
+  // 2026 편람 교과목 표 및 수강신청 시스템 PPE 이수구분으로 확인한 과목
+  'HS2840', // 신기술 거버넌스
+  'HS3720', // 미시경제학
+  'HS3760', // 지식재산권법의 이해
+  'HS3832', // 과학기술학 입문
+  'HS4711', // 복잡계분석 및 AI정책전략 II
+  'HS4790', // 사회과학 심화탐구 1
+  'HS4791', // 사회과학 심화탐구 2
   'HS2620', // 철학의 근본 문제들
   'HS2661', // 논리학 입문
   'HS2701', // 한국사회의 이해
@@ -451,6 +467,7 @@ export const PPE_COURSES = new Set<string>([
 // GSC (일반선택) - HUS/PPE에 속하지 않는 인문사회 일반 선택 과목
 export const GSC_COURSES = new Set<string>([
   'GS1541', // 기초음악이론
+  'GS3510', // 현대음악과 과학기술의 이해
   'GS1750', // AI 와 블록체인, 투자와 금융
   'GS2541', // 서양음악의 이해
   'GS2542', // 오페라와 판소리
@@ -475,7 +492,6 @@ export const GSC_COURSES = new Set<string>([
   'GS2823', // 수학의 위대한 순간들 - AI
   'GS2824', // 문명과 수학
   'GS2825', // 연구자 되기
-  'GS2840', // 신기술 거버넌스
   'GS2911', // 중국어 1
   'GS2912', // 중국어 2
   'GS2913', // 한자와 한문의 기초
@@ -514,3 +530,40 @@ export const ALL_HUMANITIES_SUFFIXES = new Set<string>([
   ...Array.from(PPE_SUFFIXES),
   ...Array.from(GSC_SUFFIXES),
 ]);
+
+export type HumanitiesArea = 'HUS' | 'PPE' | 'GSC';
+
+/** 인문사회 과목을 여는 코드. 뒤 4자리 비교는 이 코드끼리만 의미가 있다. */
+export const HUMANITIES_CODE_PREFIXES = new Set(['HS', 'GS', 'EB', 'LH', 'MB', 'PP', 'SS']);
+
+/**
+ * 문화기술(CT) 2천번대는 인문사회 '모' 과목과 강의를 공유한다(2026 편람 p.22).
+ * CT2502(현대 예술의 이해)와 HS2502(한국문학사의 쟁점)처럼 번호만 같은 과목이 있어 직접 대응시킨다.
+ */
+const SHARED_CODE_AREAS: Record<string, HumanitiesArea> = {
+  CT2501: 'PPE',
+  CT2502: 'GSC',
+  CT2504: 'GSC',
+  CT2505: 'GSC',
+  CT2506: 'GSC',
+  CT2521: 'HUS',
+  CT2544: 'HUS',
+  CT2661: 'PPE',
+  CT2824: 'GSC',
+  CT2832: 'PPE',
+  // MB3767(인공지능 로봇의 윤리)의 과거 표기
+  MM3767: 'PPE',
+};
+
+/** 인문사회 세부 영역. MM2701(확률과 통계)이 HS2701(한국사회의 이해)로 잡히지 않도록 접두어를 먼저 본다. */
+export function getHumanitiesAreas(rawCode: string): HumanitiesArea[] {
+  const code = rawCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (SHARED_CODE_AREAS[code]) return [SHARED_CODE_AREAS[code]];
+  if (!HUMANITIES_CODE_PREFIXES.has(code.match(/^[A-Z]+/)?.[0] ?? '')) return [];
+  const suffix = getCourseSuffix(code);
+  const areas: HumanitiesArea[] = [];
+  if (HUS_SUFFIXES.has(suffix)) areas.push('HUS');
+  if (PPE_SUFFIXES.has(suffix)) areas.push('PPE');
+  if (GSC_SUFFIXES.has(suffix)) areas.push('GSC');
+  return areas;
+}

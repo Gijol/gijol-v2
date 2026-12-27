@@ -9,7 +9,6 @@ interface PlanCourseSidebarProps {
   term: string;
   scheduledSpans: TimetableSpan[];
   selectedSectionKeys: Set<string>;
-  isMobile?: boolean;
   className?: string;
   onPreview: (section: SectionOffering | null) => void;
 }
@@ -19,7 +18,6 @@ export function PlanCourseSidebar({
   term,
   scheduledSpans,
   selectedSectionKeys,
-  isMobile = false,
   className,
   onPreview,
 }: PlanCourseSidebarProps) {
@@ -38,5 +36,5 @@ export function PlanCourseSidebar({
     [addSectionDirect, clearSelectedSectionByKey, onPreview, planId, scheduledSpans, selectedSectionKeys],
   );
 
-  return <SectionBrowserSidebar term={term} interaction={interaction} isMobile={isMobile} className={className} />;
+  return <SectionBrowserSidebar term={term} interaction={interaction} className={className} />;
 }

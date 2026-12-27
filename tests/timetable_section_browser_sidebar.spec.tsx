@@ -88,6 +88,6 @@ describe('SectionBrowserSidebar department filter', () => {
         'undergraduate',
       );
     });
-    expect(screen.getByRole('combobox', { name: '학과 필터' })).toHaveTextContent('2');
+    expect(screen.getByRole('combobox', { name: '학과 필터' })).toHaveTextContent('AI대학, 기초교육학부');
   });
 });

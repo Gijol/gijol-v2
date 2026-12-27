@@ -7,22 +7,13 @@ import {
 import { COURSE_EQUIVALENCY_CATALOG } from './rule-catalog/course-equivalencies';
 import { getMinorCourseCodes } from './rule-catalog/academic-programs';
 import { minorExclusionReason } from './minor-eligibility';
+import { declaredMinorSource, minorLabel, minorOutcomeDependsOnTerm, termsAfterDeclaration } from './declared-programs';
 /**
  * Fine-Grained Requirements Builder - Embedded from legacy grad-requirements.ts
  * Generates detailed graduation requirement checks based on actual courses taken
  */
 
-import {
-  HUS_COURSES,
-  PPE_COURSES,
-  GSC_COURSES,
-  HUS_SUFFIXES,
-  PPE_SUFFIXES,
-  GSC_SUFFIXES,
-  getCourseSuffix,
-  PHYSICAL_EDUCATION_CODES,
-  ARTS_EDUCATION_CODES,
-} from './constants';
+import { getHumanitiesAreas, PHYSICAL_EDUCATION_CODES, ARTS_EDUCATION_CODES } from './constants';
 import { courseCodeForRequirements } from './credit-recognition';
 import { getCoreMathCodes, SCIENCE_SOURCE } from './rule-catalog/science-courses';
 import { matchesMinor } from './classifier';
@@ -100,18 +91,8 @@ function hasCodePrefix(c: TakenCourseType, prefix: string): boolean {
 function isCourseType(c: TakenCourseType, type: string): boolean {
   const normType = normalizeCode(type);
   const code = courseCodeForRequirements(c);
-  const suffix = getCourseSuffix(code);
-
-  // 직접 코드 매칭 또는 suffix 매칭 (HS2503 = GS2503 = HUS)
-  if (normType === 'HUS') {
-    return HUS_COURSES.has(code) || HUS_SUFFIXES.has(suffix);
-  }
-  if (normType === 'PPE') {
-    return PPE_COURSES.has(code) || PPE_SUFFIXES.has(suffix);
-  }
-  if (normType === 'GSC') {
-    return GSC_COURSES.has(code) || GSC_SUFFIXES.has(suffix);
-  }
+  if (normType === 'HUS' || normType === 'PPE' || normType === 'GSC')
+    return getHumanitiesAreas(code).includes(normType);
 
   return normalizeCode(c.courseType) === normType;
 }
@@ -303,6 +284,16 @@ function getMinorDeclarationTerm(minorCode: string, terms?: MinorDeclarationTerm
 
   const matchingKey = Object.keys(terms).find((key) => normalizeCode(key) === normalizedMinorCode);
   return matchingKey ? terms[matchingKey] : undefined;
+}
+
+/** 어느 부전공의 요건인지 표시하고, 선언 연도의 편람을 근거 맨 앞에 둔다. */
+function tagMinorRequirements(reqs: FineGrainedRequirement[], minorCode: string, term?: AcademicTerm): void {
+  const declared = declaredMinorSource(term);
+  reqs.forEach((req) => {
+    req.program = { code: minorCode, kind: 'minor', label: `${minorLabel(minorCode)} 부전공` };
+    if (declared && !req.sourceRefs?.some((ref) => ref.manualYear === declared.manualYear))
+      req.sourceRefs = [declared, ...(req.sourceRefs ?? [])];
+  });
 }
 
 function getSemesterOrder(semester: string): number {
@@ -908,6 +899,7 @@ export function buildFineGrainedRequirements(ctx: AnalyzeContext): FineGrainedRe
   if (userMinors?.length) {
     userMinors.forEach((minorCode) => {
       const declarationTerm = getMinorDeclarationTerm(minorCode, minorDeclarationTerms);
+      const programStart = reqs.length;
       if (requiresMinorDeclarationTerm(minorCode) && !declarationTerm) {
         const declarationRequirement = getMinorDeclarationTermRequirement(minorCode);
         reqs.push({
@@ -1000,7 +992,7 @@ export function buildFineGrainedRequirements(ctx: AnalyzeContext): FineGrainedRe
         reqs.push({
           id: `minor-course-count-${minorCode}`,
           categoryKey: 'minor',
-          label: `${minorCode} 부전공 5과목`,
+          label: `${minorLabel(minorCode)} 부전공 5과목`,
           requiredCredits: 5,
           acquiredCredits: count,
           missingCredits: Math.max(0, 5 - count),
@@ -1088,15 +1080,15 @@ export function buildFineGrainedRequirements(ctx: AnalyzeContext): FineGrainedRe
       reqs.push({
         id: `minor-credits-${minorCode}`,
         categoryKey: 'minor',
-        label: creditBasedLabel(`${minorCode} 부전공`, requiredMinorCredits, minorCredits),
+        label: creditBasedLabel(`${minorLabel(minorCode)} 부전공`, requiredMinorCredits, minorCredits),
         requiredCredits: requiredMinorCredits,
         acquiredCredits: minorCredits,
         missingCredits: Math.max(0, requiredMinorCredits - minorCredits),
         satisfied: minorSatisfied,
         importance: 'must',
         hint: minorSatisfied
-          ? `${minorCode} 부전공 ${minorCredits}학점을 이수하여 요건을 충족했습니다.`
-          : `${minorCode} 부전공 ${Math.max(0, requiredMinorCredits - minorCredits)}학점이 더 필요합니다.`,
+          ? `${minorLabel(minorCode)} 부전공 ${minorCredits}학점을 이수하여 요건을 충족했습니다.`
+          : `${minorLabel(minorCode)} 부전공 ${Math.max(0, requiredMinorCredits - minorCredits)}학점이 더 필요합니다.`,
         sourceRefs: minorCreditRequirement.sourceRefs,
         matchedCourses: minorMatched,
         excludedCourses: minorExcluded.length > 0 ? minorExcluded : undefined,
@@ -1112,6 +1104,39 @@ export function buildFineGrainedRequirements(ctx: AnalyzeContext): FineGrainedRe
           ),
         },
       });
+      reqs.push(
+        ...termsAfterDeclaration(
+          `minor-terms-${minorCode}`,
+          allCourses,
+          declarationTerm,
+          1,
+          `${minorLabel(minorCode)} 부전공`,
+          minorCreditRequirement.sourceRefs,
+        ),
+      );
+      if (
+        minorCode === 'MA' &&
+        entryYear >= 2018 &&
+        declarationTerm &&
+        declarationTerm.year <= 2022 &&
+        !allCourses.some((c) => courseCodeForRequirements(c) === 'MA2101')
+      ) {
+        reqs.push({
+          id: 'minor-history-review-MA',
+          categoryKey: 'minor',
+          label: '재료과학개론(MA2101) 필수 여부 확인',
+          requiredCredits: 0,
+          acquiredCredits: 0,
+          missingCredits: 0,
+          satisfied: false,
+          status: 'needs_review',
+          importance: 'must',
+          matchedCourses: [],
+          sourceRefs: minorCreditRequirement.sourceRefs,
+          hint: '2022년까지의 편람은 신소재 부전공 전공필수를 "MA2101 재료과학개론 포함 6학점"으로 적고 있습니다. 이수하지 않았다면 학과에 확인해 주세요.',
+        });
+      }
+      tagMinorRequirements(reqs.slice(programStart), minorCode, declarationTerm);
     });
   }
 
@@ -1224,6 +1249,7 @@ export function buildFineGrainedRequirements(ctx: AnalyzeContext): FineGrainedRe
   if (userMinors?.length) {
     userMinors.forEach((minorCode) => {
       const declarationTerm = getMinorDeclarationTerm(minorCode, minorDeclarationTerms);
+      const programStart = reqs.length;
       const rules = getMinorMandatoryRulesForContext(
         minorCode,
         { entryYear, declarationTerm },
@@ -1275,7 +1301,12 @@ export function buildFineGrainedRequirements(ctx: AnalyzeContext): FineGrainedRe
               : `${rule.label} 요건을 위해 ${Math.max(0, rule.requiredCount - matchCount)}과목을 더 이수해야 합니다.`,
             sourceRefs: rule.sourceRefs,
             matchedCourses: matchedInfo,
-            relatedCoursePatterns: { codePrefixes: [...rule.courses] },
+            // AI4001은 개편 전에 들은 경우만 인정하므로 앞으로 들을 과목으로 권하지 않는다.
+            relatedCoursePatterns: {
+              codePrefixes: rule.courses.filter(
+                (code) => !(rule.id.startsWith('minor.ai.mandatory.b') && code === 'AI4001'),
+              ),
+            },
           });
         });
       }
@@ -1319,6 +1350,35 @@ export function buildFineGrainedRequirements(ctx: AnalyzeContext): FineGrainedRe
           matchedCourses: electives.map(toMatchedInfo),
         });
       }
+      if (
+        !declarationTerm &&
+        minorOutcomeDependsOnTerm(minorCode, entryYear, (candidateRules) =>
+          candidateRules.every(
+            (rule) =>
+              uniqueRequirementCourses(
+                allCourses.filter(
+                  (c) => codeInSet(c, new Set(rule.courses)) || rule.courseNames?.includes(c.courseName.trim()),
+                ),
+              ).length >= rule.requiredCount,
+          ),
+        )
+      ) {
+        reqs.push({
+          id: `minor-declaration-term-${minorCode}`,
+          categoryKey: 'minor',
+          label: `${minorLabel(minorCode)} 부전공 선언 학기 확인 필요`,
+          requiredCredits: 0,
+          acquiredCredits: 0,
+          missingCredits: 0,
+          satisfied: false,
+          status: 'needs_review',
+          importance: 'must',
+          hint: '선언한 해의 학사편람에 따라 필수과목 충족 여부가 달라집니다. 학적 정보에서 선언 학기를 입력해 주세요.',
+          sourceRefs: getMinorCreditRequirement(minorCode, entryYear).sourceRefs,
+          matchedCourses: [],
+        });
+      }
+      tagMinorRequirements(reqs.slice(programStart), minorCode, declarationTerm);
     });
   }
 

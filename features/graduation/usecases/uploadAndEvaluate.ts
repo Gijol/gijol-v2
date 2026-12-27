@@ -8,11 +8,13 @@ import { parseRawToTakenCourses, validateTakenCourses, normalizeTakenCourses } f
 import { evaluateGraduationStatus } from '../domain/engine';
 import { buildGraduationRecommendationGroups } from '../data';
 import { refineGradStatusForUI, UIGradViewModel } from '../middlewares/refine';
+import { allocateCertificate } from '@features/certificate/allocate';
+import type { CertificateAllocation } from '@features/certificate/rows';
 import { getServerCourseCatalogRecommendationIndex } from '@features/course-catalog/server-catalog-query';
 
 export interface UploadEvaluateResult {
   success: boolean;
-  data?: UIGradViewModel;
+  data?: UIGradViewModel & { certificateAllocation: CertificateAllocation[] };
   errors?: string[];
 }
 
@@ -21,6 +23,8 @@ interface EvaluateOptions {
   userMajor?: string;
   userMinors?: string[];
   minorDeclarationTerms?: MinorDeclarationTerms;
+  doubleMajors?: string[];
+  advancedMajor?: boolean;
 }
 
 /**
@@ -80,6 +84,8 @@ export const uploadAndEvaluate = async (
       userMajor,
       userMinors,
       minorDeclarationTerms,
+      doubleMajors: options.doubleMajors,
+      advancedMajor: options.advancedMajor,
     },
   });
 
@@ -100,5 +106,12 @@ export const uploadAndEvaluate = async (
     recommendationPolicy: recommendationGroups.policy,
   });
 
-  return { success: true, data: viewModel };
+  // 7. 이수요건 확인서 자동 배정
+  const certificateAllocation = allocateCertificate(
+    normalized.takenCourses,
+    { entryYear, userMajor, userMinors, doubleMajors: options.doubleMajors, advancedMajor: options.advancedMajor },
+    engineResult.fineGrainedRequirements,
+  );
+
+  return { success: true, data: { ...viewModel, certificateAllocation } };
 };

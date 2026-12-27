@@ -1,6 +1,7 @@
 import type { UserStatusType } from '@lib/types/index';
 import type { MinorDeclarationTerms, TakenCourseType } from '@lib/types/grad';
 import { toTakenCourses } from '@utils/graduation/grad-status-helper';
+import { normalizeSemester } from '@utils/course/semester';
 import { LEGACY_GRADUATION_LOCAL_KEY, LEGACY_GRADUATION_STATE_KEY, PARSED_EDITABLE_STATE_KEY } from './storage-key';
 
 export const GRADUATION_PERSISTENCE_VERSION = 1;
@@ -11,6 +12,8 @@ export type DurableGraduationState = {
   userMajor: string;
   userMinors: string[];
   minorDeclarationTerms: MinorDeclarationTerms;
+  doubleMajors: string[];
+  advancedMajor: boolean;
   entryYear: number | null;
   lastUploadDate: string | null;
 };
@@ -28,6 +31,17 @@ export function isParsedUserStatus(value: unknown): value is UserStatusType {
   return Boolean(isRecord(value) && typeof value.studentId === 'string' && Array.isArray(value.userTakenCourseList));
 }
 
+/** 예전에 고친 과목은 학기가 ‘1’로 저장돼 같은 학기가 두 번 세어졌다. 읽을 때 바로잡는다. */
+export function normalizeTranscriptTerms(parsed: UserStatusType): UserStatusType {
+  return {
+    ...parsed,
+    userTakenCourseList: parsed.userTakenCourseList.map((course) => ({
+      ...course,
+      semester: normalizeSemester(course.semester),
+    })),
+  };
+}
+
 function normalizeMinors(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((minor): minor is string => typeof minor === 'string') : [];
 }
@@ -42,13 +56,15 @@ function normalizeMinorDeclarationTerms(value: unknown): MinorDeclarationTerms {
  */
 export function migratePersistedGraduationState(value: unknown): DurableGraduationState {
   const state = isRecord(value) ? value : {};
-  const parsed = isParsedUserStatus(state.parsed) ? state.parsed : null;
+  const parsed = isParsedUserStatus(state.parsed) ? normalizeTranscriptTerms(state.parsed) : null;
 
   return {
     parsed,
     userMajor: typeof state.userMajor === 'string' ? state.userMajor : '',
     userMinors: normalizeMinors(state.userMinors),
     minorDeclarationTerms: normalizeMinorDeclarationTerms(state.minorDeclarationTerms),
+    doubleMajors: normalizeMinors(state.doubleMajors),
+    advancedMajor: state.advancedMajor === true,
     entryYear: typeof state.entryYear === 'number' && Number.isFinite(state.entryYear) ? state.entryYear : null,
     lastUploadDate: typeof state.lastUploadDate === 'string' ? state.lastUploadDate : null,
   };

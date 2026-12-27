@@ -22,7 +22,8 @@ import { calculateRecognizedCredits } from '../recognized-credits';
 import { allocateScienceCourses, compareScienceCourseOrder } from '../science-allocation';
 import { getCoreMathCodes } from '../rule-catalog/science-courses';
 import { MATH_CALCULUS } from '../constants/classifier-constants';
-import { getMajorCreditRequirement } from '../rule-catalog/major-minor-requirements';
+import { getMajorCreditRequirement, getMinorCreditRequirement } from '../rule-catalog/major-minor-requirements';
+import { buildDeclaredProgramRequirements, matchesDoubleMajor, resolveDoubleMajors } from '../declared-programs';
 
 export interface GradStatusResponseV2 extends GradStatusResponseType {
   fineGrainedRequirements: FineGrainedRequirement[];
@@ -34,6 +35,8 @@ interface EngineContext {
   userMajor?: string;
   userMinors?: string[];
   minorDeclarationTerms?: MinorDeclarationTerms;
+  doubleMajors?: string[];
+  advancedMajor?: boolean;
 }
 
 interface EngineDeps {
@@ -134,11 +137,13 @@ export const evaluateGraduationStatus = async (
   deps?: EngineDeps,
 ): Promise<GradStatusResponseV2> => {
   const takenCourses = input.takenCourses.takenCourses.filter(isEarnedCreditCourse);
-  const { entryYear, userMajor: rawUserMajor, userMinors, minorDeclarationTerms } = input.ruleContext;
+  const { entryYear, userMajor: rawUserMajor, userMinors, minorDeclarationTerms, advancedMajor } = input.ruleContext;
   const majorResolution = resolveMajorCode(rawUserMajor);
   const userMajor = majorResolution.code;
   const unresolvedUserMajorInput =
     rawUserMajor && !majorResolution.code && majorResolution.status !== 'missing' ? rawUserMajor : undefined;
+
+  const doubleMajors = resolveDoubleMajors(input.ruleContext.doubleMajors, userMajor);
 
   // 1. Get Rules
   const ruleSet: YearRuleSet = pickRuleSet(entryYear);
@@ -155,7 +160,9 @@ export const evaluateGraduationStatus = async (
   };
 
   takenCourses.forEach((course) => {
-    const key = classifyCourse(course, userMajor, userMinors, entryYear);
+    let key = classifyCourse(course, userMajor, userMinors, entryYear);
+    if (key === 'otherUncheckedClass' && doubleMajors.some((code) => matchesDoubleMajor(course, code, entryYear)))
+      key = 'minor';
     if (grouped[key]) {
       grouped[key].push(course);
     }
@@ -243,8 +250,10 @@ export const evaluateGraduationStatus = async (
     if (rule.key === 'scienceBasic') minCredits = takenCourses.some((c) => c.courseCode === 'GS1401') ? 17 : 18;
 
     // Dynamically update Minor requirement if user has selected minors
-    if (rule.key === 'minor' && userMinors && userMinors.length > 0) {
-      minCredits = userMinors.length * 15;
+    if (rule.key === 'minor') {
+      minCredits =
+        (userMinors ?? []).reduce((sum, code) => sum + getMinorCreditRequirement(code, entryYear).requiredCredits, 0) +
+        doubleMajors.reduce((sum, code) => sum + getMajorCreditRequirement(entryYear, code).requiredCredits, 0);
     }
 
     graduationCategory[rule.key] = buildCategoryStatus(rule.key, grouped[rule.key] || [], minCredits);
@@ -258,11 +267,15 @@ export const evaluateGraduationStatus = async (
   });
 
   // 4. Calculate Total Credits
-  const recognizedCredits = calculateRecognizedCredits(takenCourses, entryYear, userMajor);
+  const recognizedCredits = calculateRecognizedCredits(takenCourses, entryYear, userMajor, advancedMajor);
   const totalCredits = recognizedCredits.total;
 
   // 5. Fine-grained Requirements
-  const fineGrainedRequirements = buildFineGrainedRequirements({
+  const inProgressCourses = takenCourses.filter((c) => c.gradeStatus === 'in_progress');
+  const courseKey = (c: { courseCode: string; year: number; semester: string }) =>
+    `${c.courseCode}|${c.year}|${c.semester}`;
+  const inProgressKeys = new Set(inProgressCourses.map(courseKey));
+  const baseRequirements = buildFineGrainedRequirements({
     allCourses: takenCourses,
     grouped,
     ruleSet,
@@ -273,9 +286,22 @@ export const evaluateGraduationStatus = async (
     recognizedCredits,
     userMinors: userMinors || [],
     minorDeclarationTerms,
-  }).map((req) => ({
+  });
+  const fineGrainedRequirements: FineGrainedRequirement[] = [
+    ...baseRequirements,
+    ...buildDeclaredProgramRequirements({
+      allCourses: takenCourses,
+      majorCourses: grouped.major,
+      entryYear,
+      userMajor,
+      doubleMajors,
+      advancedMajor,
+      declarationTerms: minorDeclarationTerms,
+    }),
+  ].map((req) => ({
     ...req,
     status: getRequirementStatus(req),
+    ...(req.matchedCourses.some((c) => inProgressKeys.has(courseKey(c))) ? { includesInProgress: true } : {}),
   }));
 
   const catalogSelection = buildGraduationCatalogSelectionSummary({
@@ -319,16 +345,49 @@ export const evaluateGraduationStatus = async (
   const categoriesSatisfied = ruleSet.categories
     .filter((c) => !c.optional)
     .every((c) => graduationCategory[c.key].satisfied);
+  // 예능·체육 학기처럼 선택 영역에 걸린 필수 요건도 졸업 판정에 포함한다. 부전공은 취소할 수 있어 제외한다.
+  const uncategorizedMustSatisfied = fineGrainedRequirements
+    .filter((req) => req.categoryKey === 'otherUncheckedClass' && req.importance === 'must')
+    .every((req) => getRequirementStatus(req) === 'satisfied');
 
   const hasNeedsReview = fineGrainedRequirements.some(
     (req) => req.importance === 'must' && getRequirementStatus(req) === 'needs_review',
   );
-  const hasSatisfiedAllKnownRequirements = categoriesSatisfied && totalCredits >= ruleSet.minTotalCredits;
+  const hasSatisfiedAllKnownRequirements =
+    categoriesSatisfied && uncategorizedMustSatisfied && totalCredits >= ruleSet.minTotalCredits;
+
+  // 성적이 나오지 않은 과목은 계산에 넣되, 그 상태로 최종 충족이라고 말하지 않는다.
+  const inProgressCredits = inProgressCourses.reduce((sum, c) => sum + c.credit, 0);
+  const awaitingGrades = inProgressCourses.length > 0;
+  if (awaitingGrades) {
+    fineGrainedRequirements.push({
+      id: 'in-progress-review',
+      categoryKey: 'otherUncheckedClass',
+      label: `성적 미확정 과목 ${inProgressCourses.length}개 (${inProgressCredits}학점)`,
+      requiredCredits: 0,
+      acquiredCredits: 0,
+      missingCredits: 0,
+      satisfied: false,
+      status: 'needs_review',
+      importance: 'must',
+      hint: '성적이 나왔다고 가정하고 계산에 포함했습니다. 성적이 확정되면 성적표를 다시 올려 주세요.',
+      matchedCourses: inProgressCourses.map(({ courseCode, courseName, credit, year, semester }) => ({
+        courseCode,
+        courseName,
+        credit,
+        year,
+        semester,
+      })),
+      includesInProgress: true,
+    });
+  }
 
   const overallStatus: GraduationOverallStatus = hasNeedsReview
     ? 'needs_review'
     : hasSatisfiedAllKnownRequirements
-      ? 'satisfied'
+      ? awaitingGrades
+        ? 'needs_review'
+        : 'satisfied'
       : 'unsatisfied';
   const totalSatisfied = overallStatus === 'satisfied';
 
@@ -336,6 +395,7 @@ export const evaluateGraduationStatus = async (
     graduationCategory,
     totalCredits,
     earnedCredits: recognizedCredits.earned,
+    inProgressCredits,
     overallStatus,
     totalSatisfied,
     fineGrainedRequirements,

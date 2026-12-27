@@ -638,8 +638,24 @@ export const MINOR_MANDATORY_RULES: Record<string, readonly MandatoryCourseRule[
       label: '부전공 필수 택3',
       requiredCount: 3,
       courses: ['CT4101', 'CT4102', 'CT4201', 'CT4202', 'CT4203', 'CT4301', 'CT4302', 'CT4303', 'CT4304', 'CT4305'],
-      appliesTo: allCohorts,
+      appliesTo: { allCohorts: true, declarationTerm: { from: { year: 2023, semester: '1' } } },
       sourceRefs: [ctMinorSource],
+    },
+    {
+      id: 'minor.ct.mandatory.core-until-2022',
+      label: '부전공 필수 택3',
+      requiredCount: 3,
+      courses: ['CT4101', 'CT4102', 'CT4201', 'CT4202', 'CT4203', 'CT4301', 'CT4303', 'CT4304', 'CT4305'],
+      courseNames: ['지능형 에이전트'],
+      appliesTo: { allCohorts: true, declarationTerm: { to: { year: 2022, semester: '2' } } },
+      sourceRefs: [
+        {
+          manualYear: 2022,
+          page: 14,
+          path: 'docs/bachelor_manual/2022_manual.pdf',
+          note: '문화기술 부전공 필수 목록: 지능형 에이전트 포함 (인쇄 27쪽)',
+        },
+      ],
     },
   ],
   AI: [
@@ -803,7 +819,7 @@ export const MINOR_MANDATORY_RULES: Record<string, readonly MandatoryCourseRule[
       label: '고전역학 I / 전자기학 I·II 택1',
       requiredCount: 1,
       courses: ['PS2101', 'PS2102', 'PS2103'],
-      appliesTo: { entryYear: { from: 2021 } },
+      appliesTo: { entryYear: { from: 2021 }, declarationTerm: { from: { year: 2026, semester: '1' } } },
       sourceRefs: [psMinorSource],
     },
     {
@@ -811,9 +827,36 @@ export const MINOR_MANDATORY_RULES: Record<string, readonly MandatoryCourseRule[
       label: '양자물리 I·II 택1',
       requiredCount: 1,
       courses: ['PS3103', 'PS3104'],
-      appliesTo: { entryYear: { from: 2021 } },
+      appliesTo: { entryYear: { from: 2021 }, declarationTerm: { from: { year: 2026, semester: '1' } } },
       sourceRefs: [psMinorSource],
     },
+    // 2022·2025 편람은 세 분야에서 각각 1과목을 요구한다. 2021·2023·2024 편람에는 분야 조건이 없다.
+    ...[2022, 2025].flatMap((year) =>
+      (
+        [
+          ['mechanics', '고전역학 및 연습 I·II 택1', ['PS2101', 'PS2202']],
+          ['electromagnetism', '전자기학 및 연습 I·II 택1', ['PS2102', 'PS2103']],
+          ['quantum', '양자물리 및 연습 I·II 택1', ['PS3103', 'PS3104']],
+        ] as const
+      ).map(([key, label, courses]) => ({
+        id: `minor.ps.mandatory.${key}.${year}`,
+        label,
+        requiredCount: 1,
+        courses,
+        appliesTo: {
+          entryYear: { from: 2021 },
+          declarationTerm: { from: { year, semester: '1' }, to: { year, semester: '2' } },
+        },
+        sourceRefs: [
+          {
+            manualYear: year,
+            page: year === 2022 ? 14 : 27,
+            path: `docs/bachelor_manual/${year}_manual.pdf`,
+            note: `물리 부전공 분야별 필수 (인쇄 26쪽)`,
+          },
+        ],
+      })),
+    ),
   ],
   CH: [
     {
@@ -1183,8 +1226,13 @@ export function getMinorMandatoryRulesForContext(
   completedCodes: readonly string[] = [],
 ): readonly MandatoryCourseRule[] {
   const normalizedMinorCode = normalizeCode(minorCode);
+  // 물리·문화기술은 선언 학기를 모르면 최신 편람 기준으로 보여 주고, 결과가 갈리는지는 호출부에서 따로 확인한다.
+  const ruleContext =
+    ['PS', 'CT'].includes(normalizedMinorCode) && !context.declarationTerm
+      ? { ...context, declarationTerm: { year: 2026, semester: '1' } }
+      : context;
   const rules = (MINOR_MANDATORY_RULES[normalizedMinorCode] ?? []).filter((rule) =>
-    appliesToRequirementCondition(rule.appliesTo, context),
+    appliesToRequirementCondition(rule.appliesTo, ruleContext),
   );
 
   if (normalizedMinorCode === 'IR') {

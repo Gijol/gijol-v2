@@ -16,7 +16,7 @@ describe('minor declaration term helpers', () => {
     expect(getDeclarationTermRequiredMinors(['ec', 'ir', 'AI'])).toEqual(['IR', 'AI']);
   });
 
-  it('keeps only complete terms for currently selected declaration-sensitive minors', () => {
+  it('keeps complete terms for every selected minor and double major', () => {
     expect(
       pruneMinorDeclarationTerms(
         {
@@ -28,6 +28,7 @@ describe('minor declaration term helpers', () => {
       ),
     ).toEqual({
       AI: { year: 2025, semester: '2' },
+      EC: { year: 2024, semester: '1' },
     });
   });
 });

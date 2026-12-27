@@ -32,6 +32,13 @@
         "description": "영어 I 개편 전 이수 인정 근거: 인쇄 18쪽(PDF 19쪽)의 신입생 영어 또는 발표와 토론"
       },
       {
+        "id": "gist-bachelor-manual-2022",
+        "label": "GIST 학사편람 2022",
+        "manualYear": 2022,
+        "sourcePath": "docs/bachelor_manual/2022_manual.pdf",
+        "description": "물리·문화기술 부전공의 선언 시점별 필수과목: 인쇄 26~27쪽(PDF 14쪽)"
+      },
+      {
         "id": "gist-bachelor-manual-2024",
         "label": "GIST 학사편람 2024",
         "manualYear": 2024,
@@ -5342,7 +5349,60 @@
           }
         ],
         "appliesTo": {
-          "allCohorts": true
+          "allCohorts": true,
+          "declarationTerm": {
+            "from": {
+              "year": 2023,
+              "semester": "1"
+            }
+          }
+        },
+        "label": "부전공 필수 택3"
+      },
+      {
+        "id": "minor.ct.mandatory.core-until-2022",
+        "kind": "course-count",
+        "scope": {
+          "type": "program",
+          "programKind": "minor",
+          "programCodes": [
+            "CT"
+          ]
+        },
+        "parameters": {
+          "requiredCount": 3,
+          "unit": "courses",
+          "courses": [
+            "CT4101",
+            "CT4102",
+            "CT4201",
+            "CT4202",
+            "CT4203",
+            "CT4301",
+            "CT4303",
+            "CT4304",
+            "CT4305"
+          ],
+          "courseNames": [
+            "지능형 에이전트"
+          ]
+        },
+        "sourceRefs": [
+          {
+            "manualYear": 2022,
+            "page": 14,
+            "path": "docs/bachelor_manual/2022_manual.pdf",
+            "note": "문화기술 부전공 필수 목록: 지능형 에이전트 포함 (인쇄 27쪽)"
+          }
+        ],
+        "appliesTo": {
+          "allCohorts": true,
+          "declarationTerm": {
+            "to": {
+              "year": 2022,
+              "semester": "2"
+            }
+          }
         },
         "label": "부전공 필수 택3"
       },
@@ -5926,6 +5986,12 @@
         "appliesTo": {
           "entryYear": {
             "from": 2021
+          },
+          "declarationTerm": {
+            "from": {
+              "year": 2026,
+              "semester": "1"
+            }
           }
         },
         "label": "고전역학 I / 전자기학 I·II 택1"
@@ -5959,9 +6025,273 @@
         "appliesTo": {
           "entryYear": {
             "from": 2021
+          },
+          "declarationTerm": {
+            "from": {
+              "year": 2026,
+              "semester": "1"
+            }
           }
         },
         "label": "양자물리 I·II 택1"
+      },
+      {
+        "id": "minor.ps.mandatory.mechanics.2022",
+        "kind": "course-count",
+        "scope": {
+          "type": "program",
+          "programKind": "minor",
+          "programCodes": [
+            "PS"
+          ]
+        },
+        "parameters": {
+          "requiredCount": 1,
+          "unit": "courses",
+          "courses": [
+            "PS2101",
+            "PS2202"
+          ]
+        },
+        "sourceRefs": [
+          {
+            "manualYear": 2022,
+            "page": 14,
+            "path": "docs/bachelor_manual/2022_manual.pdf",
+            "note": "물리 부전공 분야별 필수 (인쇄 26쪽)"
+          }
+        ],
+        "appliesTo": {
+          "entryYear": {
+            "from": 2021
+          },
+          "declarationTerm": {
+            "from": {
+              "year": 2022,
+              "semester": "1"
+            },
+            "to": {
+              "year": 2022,
+              "semester": "2"
+            }
+          }
+        },
+        "label": "고전역학 및 연습 I·II 택1"
+      },
+      {
+        "id": "minor.ps.mandatory.electromagnetism.2022",
+        "kind": "course-count",
+        "scope": {
+          "type": "program",
+          "programKind": "minor",
+          "programCodes": [
+            "PS"
+          ]
+        },
+        "parameters": {
+          "requiredCount": 1,
+          "unit": "courses",
+          "courses": [
+            "PS2102",
+            "PS2103"
+          ]
+        },
+        "sourceRefs": [
+          {
+            "manualYear": 2022,
+            "page": 14,
+            "path": "docs/bachelor_manual/2022_manual.pdf",
+            "note": "물리 부전공 분야별 필수 (인쇄 26쪽)"
+          }
+        ],
+        "appliesTo": {
+          "entryYear": {
+            "from": 2021
+          },
+          "declarationTerm": {
+            "from": {
+              "year": 2022,
+              "semester": "1"
+            },
+            "to": {
+              "year": 2022,
+              "semester": "2"
+            }
+          }
+        },
+        "label": "전자기학 및 연습 I·II 택1"
+      },
+      {
+        "id": "minor.ps.mandatory.quantum.2022",
+        "kind": "course-count",
+        "scope": {
+          "type": "program",
+          "programKind": "minor",
+          "programCodes": [
+            "PS"
+          ]
+        },
+        "parameters": {
+          "requiredCount": 1,
+          "unit": "courses",
+          "courses": [
+            "PS3103",
+            "PS3104"
+          ]
+        },
+        "sourceRefs": [
+          {
+            "manualYear": 2022,
+            "page": 14,
+            "path": "docs/bachelor_manual/2022_manual.pdf",
+            "note": "물리 부전공 분야별 필수 (인쇄 26쪽)"
+          }
+        ],
+        "appliesTo": {
+          "entryYear": {
+            "from": 2021
+          },
+          "declarationTerm": {
+            "from": {
+              "year": 2022,
+              "semester": "1"
+            },
+            "to": {
+              "year": 2022,
+              "semester": "2"
+            }
+          }
+        },
+        "label": "양자물리 및 연습 I·II 택1"
+      },
+      {
+        "id": "minor.ps.mandatory.mechanics.2025",
+        "kind": "course-count",
+        "scope": {
+          "type": "program",
+          "programKind": "minor",
+          "programCodes": [
+            "PS"
+          ]
+        },
+        "parameters": {
+          "requiredCount": 1,
+          "unit": "courses",
+          "courses": [
+            "PS2101",
+            "PS2202"
+          ]
+        },
+        "sourceRefs": [
+          {
+            "manualYear": 2025,
+            "page": 27,
+            "path": "docs/bachelor_manual/2025_manual.pdf",
+            "note": "물리 부전공 분야별 필수 (인쇄 26쪽)"
+          }
+        ],
+        "appliesTo": {
+          "entryYear": {
+            "from": 2021
+          },
+          "declarationTerm": {
+            "from": {
+              "year": 2025,
+              "semester": "1"
+            },
+            "to": {
+              "year": 2025,
+              "semester": "2"
+            }
+          }
+        },
+        "label": "고전역학 및 연습 I·II 택1"
+      },
+      {
+        "id": "minor.ps.mandatory.electromagnetism.2025",
+        "kind": "course-count",
+        "scope": {
+          "type": "program",
+          "programKind": "minor",
+          "programCodes": [
+            "PS"
+          ]
+        },
+        "parameters": {
+          "requiredCount": 1,
+          "unit": "courses",
+          "courses": [
+            "PS2102",
+            "PS2103"
+          ]
+        },
+        "sourceRefs": [
+          {
+            "manualYear": 2025,
+            "page": 27,
+            "path": "docs/bachelor_manual/2025_manual.pdf",
+            "note": "물리 부전공 분야별 필수 (인쇄 26쪽)"
+          }
+        ],
+        "appliesTo": {
+          "entryYear": {
+            "from": 2021
+          },
+          "declarationTerm": {
+            "from": {
+              "year": 2025,
+              "semester": "1"
+            },
+            "to": {
+              "year": 2025,
+              "semester": "2"
+            }
+          }
+        },
+        "label": "전자기학 및 연습 I·II 택1"
+      },
+      {
+        "id": "minor.ps.mandatory.quantum.2025",
+        "kind": "course-count",
+        "scope": {
+          "type": "program",
+          "programKind": "minor",
+          "programCodes": [
+            "PS"
+          ]
+        },
+        "parameters": {
+          "requiredCount": 1,
+          "unit": "courses",
+          "courses": [
+            "PS3103",
+            "PS3104"
+          ]
+        },
+        "sourceRefs": [
+          {
+            "manualYear": 2025,
+            "page": 27,
+            "path": "docs/bachelor_manual/2025_manual.pdf",
+            "note": "물리 부전공 분야별 필수 (인쇄 26쪽)"
+          }
+        ],
+        "appliesTo": {
+          "entryYear": {
+            "from": 2021
+          },
+          "declarationTerm": {
+            "from": {
+              "year": 2025,
+              "semester": "1"
+            },
+            "to": {
+              "year": 2025,
+              "semester": "2"
+            }
+          }
+        },
+        "label": "양자물리 및 연습 I·II 택1"
       },
       {
         "id": "minor.ch.mandatory.core",

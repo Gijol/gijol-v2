@@ -1,119 +1,109 @@
-// pages/dashboard/roadmap/[slug].tsx
-import React, { useEffect, useState } from 'react';
-import { dashboardLayout } from '@/components/layouts/dashboard-runtime';
-import { NextSeo } from 'next-seo';
-import { useRouter } from 'next/router';
+import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
-
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { NextSeo } from 'next-seo';
+import { ArrowLeft } from 'lucide-react';
+import { dashboardLayout } from '@/components/layouts/dashboard-runtime';
+import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { CourseDetailSheet } from '@/features/course-catalog/components/course-detail-sheet';
 import { getRoadmapData } from '@/features/roadmap/fetcher';
-import { PresetsSidebar } from '@/features/roadmap/PresetsSidebar';
-import { RoadmapProvider } from '@/features/roadmap/RoadmapContext';
-
+import { findRoadmapGroup } from '@/features/roadmap/presets';
+import { RoadmapProvider, useRoadmapContext } from '@/features/roadmap/RoadmapContext';
+import { RoadmapList } from '@/features/roadmap/RoadmapList';
 import type { RoadmapData } from '@/features/roadmap/types';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 
-// Dynamic import for ReactFlow - loads only on client side
-const RoadmapFlowWithProvider = dynamic(() => import('@/features/roadmap/RoadmapFlowClient'), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-full w-full items-center justify-center bg-slate-50">
-      <div className="flex flex-col items-center gap-4">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-300 border-t-blue-500" />
-        <p className="text-sm text-slate-500">로드맵을 불러오는 중…</p>
-      </div>
-    </div>
-  ),
-});
+const loading = () => <Skeleton className="m-5 h-[calc(100%-2.5rem)]" />;
+const RoadmapFlow = dynamic(() => import('@/features/roadmap/RoadmapFlowClient'), { ssr: false, loading });
+
+function Detail() {
+  const { selectedCourse, sheetOpen, setSheetOpen } = useRoadmapContext();
+  return <CourseDetailSheet course={selectedCourse?.catalog ?? null} open={sheetOpen} onOpenChange={setSheetOpen} />;
+}
 
 export default function RoadmapPresetPage() {
   const router = useRouter();
-  const { slug } = router.query;
-
-  const [roadmapData, setRoadmapData] = useState<RoadmapData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const slug = typeof router.query.slug === 'string' ? router.query.slug : '';
+  const group = findRoadmapGroup(slug);
+  const track = group?.tracks.find((item) => item.slug === slug);
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+  const [data, setData] = useState<RoadmapData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!router.isReady || !slug || typeof slug !== 'string') {
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
+    if (!slug) return;
+    let current = true;
+    setData(null);
+    setFailed(false);
     getRoadmapData(slug)
-      .then((data) => {
-        setRoadmapData(data);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.message);
-        setLoading(false);
-      });
-  }, [router.isReady, slug]);
-
-  let canvasContent: React.ReactNode;
-
-  if (loading) {
-    canvasContent = (
-      <div className="flex h-full w-full items-center justify-center bg-slate-50" role="status" aria-live="polite">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-300 border-t-blue-500" />
-          <p className="text-sm text-slate-500">로드맵을 불러오는 중…</p>
-        </div>
-      </div>
-    );
-  } else if (error) {
-    canvasContent = (
-      <div className="flex h-full w-full items-center justify-center bg-slate-50">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <div className="rounded-full bg-red-100 p-4">
-            <svg className="h-8 w-8 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-gray-800">로드맵을 찾을 수 없습니다</h1>
-            <p className="text-sm text-gray-500">{error}</p>
-          </div>
-          <button
-            onClick={() => router.back()}
-            className="mt-2 rounded-lg bg-slate-800 px-4 py-2 text-sm text-white hover:bg-slate-700"
-          >
-            돌아가기
-          </button>
-        </div>
-      </div>
-    );
-  } else if (!roadmapData) {
-    canvasContent = null;
-  } else if (slug === 'BIOSCIENCE_RESEARCH') {
-    canvasContent = (
-      <div className="relative h-full w-full bg-slate-50">
-        <Image
-          src="/images/BIOSCIENCE_RESEARCH_DIAGRAM.png"
-          alt="연구분야별 이수체계"
-          fill
-          style={{ objectFit: 'contain' }}
-          priority
-        />
-      </div>
-    );
-  } else {
-    canvasContent = <RoadmapFlowWithProvider roadmapData={roadmapData} />;
-  }
+      .then((next) => current && setData(next))
+      .catch(() => current && setFailed(true));
+    return () => {
+      current = false;
+    };
+  }, [slug, attempt]);
 
   return (
     <RoadmapProvider>
-      <NextSeo
-        title={`${typeof slug === 'string' ? slug : ''} 로드맵`}
-        description="학과별 수강 로드맵을 확인하세요"
-        noindex
-      />
-      <div className="flex h-full w-full">
-        <PresetsSidebar />
-        <div className="min-w-0 flex-1">{canvasContent}</div>
+      <NextSeo title={track ? `${group!.name} ${track.name} 로드맵` : '로드맵'} noindex />
+      <div className="flex h-full flex-col">
+        <header className="flex shrink-0 items-center gap-2 px-3 py-2 md:px-5 md:py-3">
+          <Button variant="ghost" size="icon" aria-label="로드맵 목록으로" asChild>
+            <Link href="/dashboard/roadmap">
+              <ArrowLeft aria-hidden="true" />
+            </Link>
+          </Button>
+          <h1 className="min-w-0 truncate font-bold md:text-lg">{group?.name ?? '로드맵'}</h1>
+          {group && group.tracks.length > 1 ? (
+            <NativeSelect
+              aria-label="분야"
+              className="w-32 shrink-0 md:w-44"
+              value={slug}
+              onChange={(event) => void router.replace(`/dashboard/roadmap/${event.target.value}`)}
+            >
+              {group.tracks.map((item) => (
+                <option key={item.slug} value={item.slug}>
+                  {item.name}
+                </option>
+              ))}
+            </NativeSelect>
+          ) : (
+            <span className="text-muted-foreground shrink-0">{track?.name}</span>
+          )}
+        </header>
+        <div className="border-border min-h-0 flex-1 border-t">
+          {failed ? (
+            <div role="alert" className="flex h-full flex-col items-center justify-center gap-4">
+              <p>로드맵을 불러오지 못했어요.</p>
+              <Button variant="outline" onClick={() => setAttempt((count) => count + 1)}>
+                다시 불러오기
+              </Button>
+            </div>
+          ) : !data ? (
+            loading()
+          ) : slug === 'BIOSCIENCE_RESEARCH' ? (
+            <div className="relative h-full">
+              <Image
+                src="/images/BIOSCIENCE_RESEARCH_DIAGRAM.png"
+                alt="생명과학과 연구분야별 이수체계"
+                fill
+                className="object-contain"
+                priority
+              />
+            </div>
+          ) : isDesktop ? (
+            <RoadmapFlow key={slug} roadmapData={data} />
+          ) : (
+            <RoadmapList nodes={data.nodes} />
+          )}
+        </div>
       </div>
+      <Detail />
     </RoadmapProvider>
   );
 }

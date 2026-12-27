@@ -1,3 +1,4 @@
+import { NativeSelect } from '@components/ui/native-select';
 import type { CreditRecognition } from '../domain/credit-recognition';
 import { RECOGNITION_AREAS } from '../domain/credit-recognition';
 
@@ -11,9 +12,8 @@ export function CreditRecognitionSelect({
   label: string;
 }) {
   return (
-    <select
+    <NativeSelect
       aria-label={label}
-      className="h-8 max-w-full rounded border border-slate-300 bg-white px-2 text-xs"
       value={!value ? 'none' : value.status === 'pending' ? 'pending' : (value.category ?? 'otherUncheckedClass')}
       onChange={(event) => {
         const next = event.target.value;
@@ -32,6 +32,6 @@ export function CreditRecognitionSelect({
           타대 승인 · {area.label}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }

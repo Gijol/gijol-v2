@@ -41,7 +41,7 @@ const DynamicEdge = memo(
           markerEnd={markerEnd}
           style={{
             ...style,
-            stroke: highlight ? '#2563eb' : '#94a3b8',
+            stroke: highlight ? '#1F46B4' : '#8D98B0',
             strokeWidth: highlight ? 2.5 : 1.5,
             strokeDasharray: highlight ? undefined : '5 4',
             opacity: active && !highlight ? 0.16 : 0.85,

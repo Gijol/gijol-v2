@@ -8,7 +8,7 @@ interface CourseSidebarProps {
   isMobile?: boolean;
 }
 
-export function CourseSidebar({ term, isMobile = false }: CourseSidebarProps) {
+export function CourseSidebar({ term }: CourseSidebarProps) {
   const selectedSections = useTimetableStore((state) => state.selectedSections);
   const scheduledSpans = useTimetableStore((state) => state.scheduledSpans);
   const addSection = useTimetableStore((state) => state.addSection);
@@ -27,5 +27,5 @@ export function CourseSidebar({ term, isMobile = false }: CourseSidebarProps) {
     [addSection, removeSection, scheduledSpans, selectedSections, setPreview],
   );
 
-  return <SectionBrowserSidebar term={term} interaction={interaction} isMobile={isMobile} />;
+  return <SectionBrowserSidebar term={term} interaction={interaction} />;
 }

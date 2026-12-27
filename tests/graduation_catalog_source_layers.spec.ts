@@ -26,7 +26,7 @@ describe('graduation catalog source layers', () => {
     });
     expect(CATALOG_SOURCE_LAYER_PUBLISH_SNAPSHOT.schemaVersion).toBe(1);
     expect(CATALOG_SOURCE_LAYER_PUBLISH_SNAPSHOT.layers.map((layer) => layer.manualYear).sort()).toEqual([
-      2020, 2021, 2023, 2024, 2025, 2026,
+      2020, 2021, 2022, 2023, 2024, 2025, 2026,
     ]);
     for (const layer of CATALOG_SOURCE_LAYER_PUBLISH_SNAPSHOT.layers) {
       expect(layer.sourcePath).toBe(`docs/bachelor_manual/${layer.manualYear}_manual.pdf`);

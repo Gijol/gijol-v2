@@ -15,16 +15,7 @@ interface CourseEditSheetProps {
   onSave: (nodeId: string, newData: CourseNodeData) => void;
 }
 
-const CATEGORIES = [
-  '기초필수',
-  '기초선택',
-  '전공필수',
-  '전공선택',
-  'MOOC',
-  '타전공1',
-  '타전공2',
-  '편성예정',
-];
+const CATEGORIES = ['기초필수', '기초선택', '전공필수', '전공선택', 'MOOC', '타전공1', '타전공2', '편성예정'];
 
 export function CourseEditSheet({ course, open, onOpenChange, onSave }: CourseEditSheetProps) {
   const [formData, setFormData] = useState<Partial<CourseNodeData>>({});

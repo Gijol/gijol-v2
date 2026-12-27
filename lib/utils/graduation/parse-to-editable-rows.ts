@@ -1,13 +1,14 @@
 import { v4 as uuid } from 'uuid';
 import type { UserStatusType } from '@lib/types/index';
 import type { EditableCourseRow } from '@lib/types/graduation-editable';
+import { normalizeSemester } from '../course/semester';
 
 export function toEditableRows(parsed: UserStatusType | null): EditableCourseRow[] {
   if (!parsed?.userTakenCourseList) return [];
   return parsed.userTakenCourseList.map((c: any) => ({
     id: uuid(),
     year: Number(c.year) || '',
-    semester: c.semester || '',
+    semester: normalizeSemester(c.semester),
     courseType: c.courseType || '',
     courseCode: c.courseCode || c.code || '',
     courseName: c.courseName || c.course || '',
@@ -22,7 +23,7 @@ export function applyEditableRowsToUserStatus(original: UserStatusType, rows: Ed
     ...original,
     userTakenCourseList: rows.map((r) => ({
       year: r.year === '' ? 0 : Number(r.year), // 임의로 0 처리
-      semester: r.semester,
+      semester: normalizeSemester(r.semester),
       courseType: r.courseType,
       courseCode: r.courseCode,
       courseName: r.courseName,

@@ -11,12 +11,12 @@ import '../public/global.css';
 const myFont = localFont({
   src: [
     {
-      path: '../public/fonts/에이투지체-4Regular.ttf',
+      path: '../public/fonts/에이투지체-4Regular.woff2',
       weight: '400',
       style: 'normal',
     },
     {
-      path: '../public/fonts/에이투지체-7Bold.ttf',
+      path: '../public/fonts/에이투지체-7Bold.woff2',
       weight: '700',
       style: 'normal',
     },
@@ -41,6 +41,12 @@ export default function App({ Component, pageProps }: AppPropsWithLayout) {
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
       </Head>
       <DefaultSeo {...SEO} />
+      {/* 대화상자와 목록은 body에 바로 붙으므로 글꼴 변수를 문서 전체에 둔다. */}
+      <style jsx global>{`
+        :root {
+          --font-atoz: ${myFont.style.fontFamily};
+        }
+      `}</style>
       <div className={myFont.className}>{getLayout(<Component {...pageProps} />)}</div>
       <Analytics />
     </>

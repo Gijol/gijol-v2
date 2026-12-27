@@ -41,6 +41,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       userMajor,
       userMinors,
       minorDeclarationTerms,
+      doubleMajors: Array.isArray(body.doubleMajors)
+        ? body.doubleMajors.filter((code: unknown): code is string => typeof code === 'string')
+        : undefined,
+      advancedMajor: body.advancedMajor === true,
     });
 
     if (!result.success) {

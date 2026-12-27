@@ -35,15 +35,19 @@ describe('graduation persistence', () => {
       userMajor: 'EC',
       userMinors: ['AI'],
       minorDeclarationTerms: { AI: { year: 2024, semester: '가을' } },
+      doubleMajors: [],
+      advancedMajor: false,
       entryYear: 2020,
       lastUploadDate: '2026-07-16T00:00:00.000Z',
     });
 
     expect(migrated).toEqual({
-      parsed: transcript,
+      parsed: { ...transcript, userTakenCourseList: [{ ...transcript.userTakenCourseList[0], semester: '1학기' }] },
       userMajor: 'EC',
       userMinors: ['AI'],
       minorDeclarationTerms: { AI: { year: 2024, semester: '가을' } },
+      doubleMajors: [],
+      advancedMajor: false,
       entryYear: 2020,
       lastUploadDate: '2026-07-16T00:00:00.000Z',
     });
@@ -57,6 +61,8 @@ describe('graduation persistence', () => {
       userMajor: '',
       userMinors: [],
       minorDeclarationTerms: {},
+      doubleMajors: [],
+      advancedMajor: false,
       entryYear: null,
       lastUploadDate: null,
     });

@@ -35,31 +35,6 @@ export const getSortedCourseStatus = (data: UserTakenCourseWithGradeType | undef
   return result;
 };
 
-export const getCntTab = (href: string) => {
-  switch (href) {
-    case '/dashboard':
-      return '홈';
-    case '/dashboard/graduation':
-      return '내 졸업요건';
-    case '/dashboard/graduation/upload':
-      return '파일 업로드';
-    case '/dashboard/course/my':
-      return '내 수강현황';
-    case '/dashboard/course/search':
-      return '강의 정보';
-    case '/dashboard/user-info':
-      return '내 정보';
-    case '/dashboard/graduation/requirements-guide':
-      return '졸업요건 안내 📖';
-    case '/dashboard/graduation/certificate-builder':
-      return '이수요건 확인서 ✨';
-    case '/dashboard/course/timetable':
-      return '시간표 제작하기 ✨';
-    default:
-      return '';
-  }
-};
-
 export const getUserScoreFromTakenCourseList = (list: Array<UserTakenCourse>) => {
   let totalGrade = 0;
   let totalCredit = 0;

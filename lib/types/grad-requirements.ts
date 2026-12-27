@@ -41,6 +41,10 @@ export interface FineGrainedRequirement {
   sourceRefs?: readonly RequirementSource[];
   matchedCourses?: MatchedCourseInfo[];
   excludedCourses?: ExcludedCourseInfo[];
+  /** 부전공·복수전공 요건이면 어느 프로그램의 요건인지 */
+  program?: { code: string; kind: 'minor' | 'doubleMajor'; label: string };
+  /** 성적이 확정되지 않은 과목이 충족 근거에 포함됨 */
+  includesInProgress?: boolean;
   relatedCoursePatterns?: {
     codePrefixes?: string[];
     nameKeywords?: string[];

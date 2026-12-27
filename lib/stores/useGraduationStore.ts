@@ -8,15 +8,18 @@ import type {
   RecommendationItem,
   RecommendationSuppression,
 } from '@features/graduation/data';
+import type { CertificateAllocation } from '@features/certificate/rows';
 import { gradStatusFetchFn, inferEntryYear } from '@utils/graduation/grad-status-helper';
 import { PARSED_PROCESSED_STATE_KEY } from './storage-key';
 import {
   deriveTakenCourses,
   GRADUATION_PERSISTENCE_VERSION,
   migratePersistedGraduationState,
+  normalizeTranscriptTerms,
   type DurableGraduationState,
 } from './graduation-persistence';
 import { useGraduationMetadataStore } from './useGraduationMetadataStore';
+import { useGraduationPlanStore } from './graduation-plan.store';
 
 export type GradStatusExtended = GradStatusResponseType & {
   fineGrainedRequirements?: FineGrainedRequirement[];
@@ -24,6 +27,7 @@ export type GradStatusExtended = GradStatusResponseType & {
   allRecommendations?: RecommendationItem[];
   recommendationSuppressions?: RecommendationSuppression[];
   recommendationPolicy?: Required<RecommendationDisplayPolicy>;
+  certificateAllocation?: CertificateAllocation[];
 };
 
 type GraduationState = DurableGraduationState & {
@@ -39,6 +43,8 @@ type GraduationState = DurableGraduationState & {
     userMajor: string;
     userMinors?: string[];
     minorDeclarationTerms?: MinorDeclarationTerms;
+    doubleMajors?: string[];
+    advancedMajor?: boolean;
     entryYear?: number;
   }) => void;
   updateAcademicContext: (args: {
@@ -46,6 +52,8 @@ type GraduationState = DurableGraduationState & {
     userMajor: string;
     userMinors: string[];
     minorDeclarationTerms: MinorDeclarationTerms;
+    doubleMajors?: string[];
+    advancedMajor?: boolean;
     entryYear: number;
   }) => void;
   regenerateOutcome: () => Promise<void>;
@@ -57,6 +65,8 @@ const durableInitialState: DurableGraduationState = {
   userMajor: '',
   userMinors: [],
   minorDeclarationTerms: {},
+  doubleMajors: [],
+  advancedMajor: false,
   entryYear: null,
   lastUploadDate: null,
 };
@@ -70,8 +80,20 @@ export const useGraduationStore = create<GraduationState>()(
       isRegeneratingOutcome: false,
       outcomeRegenerationError: null,
 
-      commitTranscript: ({ parsed, outcome, userMajor, userMinors, minorDeclarationTerms, entryYear }) => {
+      commitTranscript: ({
+        parsed: transcript,
+        outcome,
+        userMajor,
+        userMinors,
+        minorDeclarationTerms,
+        doubleMajors,
+        advancedMajor,
+        entryYear,
+      }) => {
+        const parsed = normalizeTranscriptTerms(transcript);
         const uploadedAt = new Date().toISOString();
+        const previousStudent = get().parsed?.studentId;
+        if (previousStudent && previousStudent !== parsed.studentId) useGraduationPlanStore.getState().replaceAll({});
         set({
           parsed,
           takenCourses: deriveTakenCourses(parsed),
@@ -79,6 +101,8 @@ export const useGraduationStore = create<GraduationState>()(
           userMajor,
           userMinors: userMinors ?? [],
           minorDeclarationTerms: minorDeclarationTerms ?? {},
+          doubleMajors: doubleMajors ?? [],
+          advancedMajor: advancedMajor ?? false,
           entryYear: entryYear ?? null,
           lastUploadDate: uploadedAt,
           isRegeneratingOutcome: false,
@@ -87,12 +111,22 @@ export const useGraduationStore = create<GraduationState>()(
         useGraduationMetadataStore.getState().markUploaded(uploadedAt);
       },
 
-      updateAcademicContext: ({ gradStatus, userMajor, userMinors, minorDeclarationTerms, entryYear }) =>
+      updateAcademicContext: ({
+        gradStatus,
+        userMajor,
+        userMinors,
+        minorDeclarationTerms,
+        doubleMajors,
+        advancedMajor,
+        entryYear,
+      }) =>
         set({
           gradStatus,
           userMajor,
           userMinors,
           minorDeclarationTerms,
+          doubleMajors: doubleMajors ?? [],
+          advancedMajor: advancedMajor ?? false,
           entryYear,
           outcomeRegenerationError: null,
         }),
@@ -117,6 +151,8 @@ export const useGraduationStore = create<GraduationState>()(
             userMajor: snapshot.userMajor || undefined,
             userMinors: snapshot.userMinors,
             minorDeclarationTerms: snapshot.minorDeclarationTerms,
+            doubleMajors: snapshot.doubleMajors,
+            advancedMajor: snapshot.advancedMajor,
           });
 
           // hydration 중 새 업로드가 들어오면 오래된 응답으로 덮어쓰지 않는다.
@@ -142,17 +178,29 @@ export const useGraduationStore = create<GraduationState>()(
           outcomeRegenerationError: null,
         });
         useGraduationMetadataStore.getState().clear();
+        useGraduationPlanStore.getState().replaceAll({});
       },
     }),
     {
       name: PARSED_PROCESSED_STATE_KEY,
       version: GRADUATION_PERSISTENCE_VERSION,
       migrate: (persistedState) => migratePersistedGraduationState(persistedState),
-      partialize: ({ parsed, userMajor, userMinors, minorDeclarationTerms, entryYear, lastUploadDate }) => ({
+      partialize: ({
         parsed,
         userMajor,
         userMinors,
         minorDeclarationTerms,
+        doubleMajors,
+        advancedMajor,
+        entryYear,
+        lastUploadDate,
+      }) => ({
+        parsed,
+        userMajor,
+        userMinors,
+        minorDeclarationTerms,
+        doubleMajors,
+        advancedMajor,
         entryYear,
         lastUploadDate,
       }),

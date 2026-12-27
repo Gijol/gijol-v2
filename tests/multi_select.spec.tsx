@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { MINOR_OPTIONS } from '@/lib/const/major-minor-options';
 
 describe('MultiSelect option discovery', () => {
-  it('shows the complete minor option count and keeps every minor discoverable', async () => {
+  it('keeps every minor discoverable and announces the search result count', async () => {
     const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 
     render(
@@ -20,7 +20,7 @@ describe('MultiSelect option discovery', () => {
 
     await user.click(screen.getByRole('combobox'));
 
-    expect(await screen.findByText(`전체 ${MINOR_OPTIONS.length}개 부전공`)).toBeInTheDocument();
+    expect(await screen.findAllByRole('option')).toHaveLength(MINOR_OPTIONS.length);
     expect(screen.getByRole('option', { name: /의생명/ })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /반도체공학/ })).not.toBeInTheDocument();
 
@@ -28,7 +28,7 @@ describe('MultiSelect option discovery', () => {
 
     expect(screen.getByRole('option', { name: /마음과 행동/ })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /전기전자컴퓨터공학/ })).not.toBeInTheDocument();
-    expect(screen.getByText(`검색 결과 1개 / 전체 ${MINOR_OPTIONS.length}개 부전공`)).toBeInTheDocument();
+    expect(screen.getByText('검색 결과 1개')).toBeInTheDocument();
   });
 
   it('keeps a non-portalled option list inside its parent dialog so wheel scrolling is not locked', async () => {

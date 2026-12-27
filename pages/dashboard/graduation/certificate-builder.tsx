@@ -1,473 +1,406 @@
-'use client';
-
 import { useEffect, useMemo, useState } from 'react';
-import { graduationLayout } from '@/components/layouts/graduation-runtime';
+import Link from 'next/link';
 import { NextSeo } from 'next-seo';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronRight, ChevronLeft, Check, Info, Menu } from 'lucide-react';
-import dynamic from 'next/dynamic';
+import { Download } from 'lucide-react';
 
-import { certificateFormSchema, CertificateFormValues } from '@/features/certificate/schema';
-import { SECTION_TITLES } from '@/features/certificate/consts';
-import { getDefaultFormValues } from '@/features/certificate/utils';
-import { useCertificateStore } from '@/features/certificate/store';
-
-// UI Components
+import { DashboardPageShell, PageHeader, StickyActions } from '@/components/dashboard/page-shell';
+import { graduationLayout } from '@/components/layouts/graduation-runtime';
 import { Button } from '@/components/ui/button';
-import { Form } from '@/components/ui/form';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/use-toast';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { CreditTable } from '@/features/certificate/components/credit-table';
+import type { OverseasCredit } from '@/features/certificate/official-form';
+import { findIssues, rowsFor, sumByRow, sumCredits, type CertificateAllocation } from '@/features/certificate/rows';
+import { useCertificateStore } from '@/features/certificate/store';
+import { MAJOR_OPTIONS, MINOR_OPTIONS } from '@/lib/const/major-minor-options';
+import { useEnsureOutcome } from '@hooks/useEnsureOutcome';
+import { useGraduationStore } from '@/lib/stores/useGraduationStore';
 
-// Dynamic Section Components - loaded lazily
-const UserInfoSection = dynamic(
-  () =>
-    import('@/features/certificate/components/sections/user-info-section').then((mod) => ({
-      default: mod.UserInfoSection,
-    })),
-  { loading: () => <SectionLoader /> },
-);
-const BasicCreditsSection = dynamic(
-  () =>
-    import('@/features/certificate/components/sections/basic-credits-section').then((mod) => ({
-      default: mod.BasicCreditsSection,
-    })),
-  { loading: () => <SectionLoader /> },
-);
-const MajorCreditsSection = dynamic(
-  () =>
-    import('@/features/certificate/components/sections/major-credits-section').then((mod) => ({
-      default: mod.MajorCreditsSection,
-    })),
-  { loading: () => <SectionLoader /> },
-);
-const NoCreditSection = dynamic(
-  () =>
-    import('@/features/certificate/components/sections/no-credit-section').then((mod) => ({
-      default: mod.NoCreditSection,
-    })),
-  { loading: () => <SectionLoader /> },
-);
-const OtherCreditsSection = dynamic(
-  () =>
-    import('@/features/certificate/components/sections/other-credits-section').then((mod) => ({
-      default: mod.OtherCreditsSection,
-    })),
-  { loading: () => <SectionLoader /> },
-);
-const ReviewSection = dynamic(
-  () =>
-    import('@/features/certificate/components/sections/review-section').then((mod) => ({ default: mod.ReviewSection })),
-  { loading: () => <SectionLoader /> },
-);
+const labelOf = (options: { value: string; label: string }[], code: string) =>
+  options.find((option) => option.value === code)?.label ?? code;
 
-// View Components - views are also dynamically imported
-const LandingView = dynamic(
-  () => import('@/features/certificate/components/views/landing-view').then((mod) => ({ default: mod.LandingView })),
-  { loading: () => <PageLoader /> },
-);
-const SummaryView = dynamic(
-  () => import('@/features/certificate/components/views/summary-view').then((mod) => ({ default: mod.SummaryView })),
-  { loading: () => <PageLoader /> },
-);
+CertificateBuilderPage.getLayout = graduationLayout;
 
-import { SidebarStepper } from '@/features/certificate/components/sidebar-stepper';
-import { SectionNotesCollapsible } from '@/features/certificate/components/section-notes-collapsible';
-import { DashboardPageShell, PageHeader } from '@/components/dashboard/page-shell';
-
-// Loading components
-const SectionLoader = () => (
-  <div className="flex h-48 items-center justify-center" role="status" aria-label="입력 항목 불러오는 중">
-    <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600 motion-reduce:animate-none" />
-  </div>
-);
-
-const PageLoader = () => (
-  <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-label="확인서 불러오는 중">
-    <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600 motion-reduce:animate-none" />
-  </div>
-);
-
-export default function CertificateBuilder() {
-  const {
-    formValues,
-    viewMode,
-    currentStep,
-    setFormValues,
-    setViewMode,
-    setCurrentStep,
-    hasSavedData,
-    isSubmitted,
-    submitForm,
-    reset,
-  } = useCertificateStore();
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [mobileStepsOpen, setMobileStepsOpen] = useState(false);
-  const { toast } = useToast();
-
-  const form = useForm<CertificateFormValues>({
-    resolver: zodResolver(certificateFormSchema),
-    defaultValues: formValues, // Initialize with store values
-    mode: 'onChange',
-  });
-
-  // Sync form changes to store using subscription to avoid re-render loops
+export default function CertificateBuilderPage() {
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    const subscription = form.watch((value) => {
-      if (viewMode === 'builder') {
-        setFormValues(value as CertificateFormValues);
-      }
-    });
-    return () => subscription.unsubscribe();
-  }, [form, setFormValues, viewMode]);
-
-  // Watch values for UI calculations (completedSteps)
-  const values = form.watch();
-
-  // Handle Initialization / hydration check
-  // Zustand persist usually handles hydration automatically, but we might need to reset form if store was empty
-  useEffect(() => {
-    // If store has values, update form
-    if (hasSavedData) {
-      form.reset(formValues);
-    }
-
-    // Redirect logic based on store state on mount
-    if (isSubmitted) {
-      // If submitted, ensure we are in summary mode
-      // setViewMode('summary'); // Already persisted in store
-    } else {
-      // If not submitted, ensure we are in landing or builder based on persisted viewMode
-      // If stored viewMode is summary but not submitted (shouldn't happen), reset to landing
-    }
-  }, []); // Run once on mount
-
-  // Calculate completed steps based on form validation
-  const completedSteps = useMemo(() => {
-    const user = values.USER;
-    const bc = values.B_C;
-    const mrf = values.M_R_F;
-    const nc = values.NC;
-    const ou = values.OU;
-
-    // Step 0: User Info - check required fields
-    const step0Complete = !!(
-      user.date &&
-      user.semester &&
-      user.affiliation &&
-      user.studentNumber &&
-      user.name &&
-      user.contact
-    );
-
-    // Step 1: Basic Credits - check if any credit was entered
-    const step1Complete = !!(
-      bc.languageBasics.total > 0 ||
-      bc.humanitiesAndSocial.total > 0 ||
-      bc.software.total > 0 ||
-      bc.basicScience.total > 0 ||
-      bc.gistFreshman.total > 0 ||
-      bc.gistMajorExploration.total > 0 ||
-      bc.freshmanSeminar.total > 0
-    );
-
-    // Step 2: Major Credits - check if any credit was entered
-    const step2Complete = !!(
-      mrf.majorRequired.total > 0 ||
-      mrf.majorElective.total > 0 ||
-      mrf.thesisResearch.total > 0 ||
-      mrf.universityCommonSubjects.total > 0 ||
-      mrf.humanitiesAndSocial.total > 0 ||
-      mrf.languageSelectionSoftware.total > 0 ||
-      mrf.basicScienceSelection.total > 0 ||
-      mrf.otherMajor.total > 0 ||
-      mrf.graduateSchoolSubjects.total > 0
-    );
-
-    // Step 3: No Credit - check if any was entered
-    const step3Complete = !!(nc.arts.total > 0 || nc.sports.total > 0 || nc.colloquium.total > 0);
-
-    // Step 4: optional, considered complete after the user moves past it or enters data
-    const hasOtherCredits = !!(
-      ou.summerSession.credits ||
-      ou.summerSession.university ||
-      ou.summerSession.semester ||
-      ou.studyAbroad.credits ||
-      ou.studyAbroad.university ||
-      ou.studyAbroad.semester
-    );
-    const step4Complete = currentStep > 4 || hasOtherCredits;
-
-    // Step 5: complete only after final submission
-    const step5Complete = isSubmitted;
-
-    return [step0Complete, step1Complete, step2Complete, step3Complete, step4Complete, step5Complete];
-  }, [currentStep, isSubmitted, values]);
-
-  const handleStart = () => {
-    setViewMode('builder');
-  };
-
-  const handleReset = () => {
-    if (confirm('모든 입력 정보가 삭제됩니다. 계속하시겠습니까?')) {
-      reset();
-      form.reset(getDefaultFormValues());
-      // view mode and step reset handled by store.reset()
-    }
-  };
-
-  const handleStepClick = (index: number) => {
-    setCurrentStep(index);
-  };
-
-  const nextStep = () => {
-    if (currentStep < SECTION_TITLES.length - 1) {
-      setCurrentStep(currentStep + 1);
-    }
-  };
-
-  const prevStep = () => {
-    if (currentStep > 0) {
-      setCurrentStep(currentStep - 1);
-    }
-  };
-
-  const handleSubmit = async () => {
-    const isValid = await form.trigger(undefined, { shouldFocus: true });
-    if (isValid) {
-      submitForm(); // Updates state to submitted and viewMode to summary
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      toast({
-        title: '작성 완료',
-        description: '입력하신 내역을 확인해주세요.',
-      });
-    } else {
-      toast({
-        title: '입력값 확인',
-        description: '필수 항목을 빠짐없이 입력해주세요.',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const handleExport = async () => {
-    setIsGenerating(true);
-    const data = form.getValues();
-    const stdNum = parseInt(data.USER.studentNumber.substring(0, 4));
-    const isAfter = !isNaN(stdNum) ? stdNum >= 2021 : true;
-
-    try {
-      const { generateCertificateExcel, downloadExcel } = await import('@/features/certificate/export-excel');
-      const blob = await generateCertificateExcel(data, isAfter);
-      const filename = `졸업이수요건확인서_${data.USER.name || 'export'}.xlsx`;
-      downloadExcel(blob, filename);
-      toast({
-        title: '다운로드 시작',
-        description: '엑셀 파일 생성이 완료되었습니다.',
-      });
-    } catch (error) {
-      console.error(error);
-      toast({
-        title: '오류',
-        description: '엑셀 생성에 실패했습니다.',
-        variant: 'destructive',
-      });
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  // Ensure component is mounted before rendering mainly to avoid hydration mismatches with persist
-  // (Optional depending on how strict nextjs is, but good practice with localstorage)
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
+    // 예전 6단계 작성기가 남긴 이름과 연락처를 지운다.
+    localStorage.removeItem('certificate-storage-v2');
+    setReady(true);
   }, []);
 
-  if (!mounted) return null; // or a loading spinner
-
-  // Render Logic
-  if (viewMode === 'landing') {
-    return (
-      <>
-        <NextSeo title="확인서 생성기" description="졸업요건 확인서를 자동으로 생성하세요" noindex />
-        <LandingView onStart={handleStart} hasSavedData={hasSavedData} />
-      </>
-    );
-  }
-
-  if (viewMode === 'summary') {
-    return (
-      <>
-        <NextSeo title="확인서 검토" description="작성한 졸업 이수요건 확인서를 검토하세요" noindex />
-        <Form {...form}>
-          <SummaryView
-            onEdit={() => setViewMode('builder')}
-            onExport={handleExport}
-            onReset={handleReset}
-            isGenerating={isGenerating}
-          />
-        </Form>
-      </>
-    );
-  }
-
-  // Builder Mode
-  const currentSection = SECTION_TITLES[currentStep];
-  const isLastStep = currentStep === SECTION_TITLES.length - 1;
-  const studentNumber = form.watch('USER.studentNumber');
-  const isLaterThan2021 = studentNumber ? parseInt(studentNumber.substring(0, 4)) >= 2021 : true;
+  const { parsed, gradStatus, outcomeRegenerationError, regenerateOutcome } = useGraduationStore();
+  useEnsureOutcome();
+  const allocation = gradStatus?.certificateAllocation;
 
   return (
     <DashboardPageShell>
-      <NextSeo title="확인서 생성기" description="졸업요건 확인서를 자동으로 생성하세요" noindex />
-      <Form {...form}>
-        <form className="mx-auto max-w-6xl" onSubmit={(event) => event.preventDefault()}>
-          <PageHeader
-            eyebrow="이수요건 확인서"
-            title="졸업 신청 정보를 입력하세요"
-            description="입력 내용은 이 브라우저에 자동 저장됩니다. 마지막 검토 후 제출용 Excel 파일을 내려받을 수 있습니다."
-          />
-
-          <div className="grid items-start gap-8 lg:grid-cols-[17rem_minmax(0,1fr)]">
-            {/* Desktop Sidebar (Hidden on Mobile) */}
-            <aside className="sticky top-6 hidden rounded-xl border border-slate-200 bg-white p-4 lg:block">
-              <div className="mb-4 border-b border-slate-200 px-1 pb-4">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-sm font-semibold text-slate-950">작성 진행률</h2>
-                  <span className="text-xs font-semibold text-blue-700 tabular-nums">
-                    {completedSteps.filter(Boolean).length}/{SECTION_TITLES.length}
-                  </span>
-                </div>
-                <div
-                  className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100"
-                  role="progressbar"
-                  aria-label="확인서 작성 진행률"
-                  aria-valuemin={0}
-                  aria-valuemax={SECTION_TITLES.length}
-                  aria-valuenow={completedSteps.filter(Boolean).length}
-                >
-                  <div
-                    className="h-full origin-left rounded-full bg-blue-600 transition-transform duration-200 ease-[var(--ease-ui-out)] motion-reduce:transition-none"
-                    style={{ transform: `scaleX(${completedSteps.filter(Boolean).length / SECTION_TITLES.length})` }}
-                  />
-                </div>
-              </div>
-
-              <SidebarStepper
-                steps={SECTION_TITLES}
-                currentStep={currentStep}
-                completedSteps={completedSteps}
-                onStepClick={handleStepClick}
-              />
-            </aside>
-
-            {/* Mobile Step Menu */}
-            <div className="lg:hidden">
-              <Sheet open={mobileStepsOpen} onOpenChange={setMobileStepsOpen}>
-                <SheetTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className="h-auto w-full justify-between rounded-xl bg-white px-4 py-3 shadow-none"
-                  >
-                    <span className="flex min-w-0 items-center gap-3 text-left">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white tabular-nums">
-                        {currentStep + 1}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-[11px] font-medium text-slate-500">
-                          단계 {currentStep + 1}/{SECTION_TITLES.length}
-                        </span>
-                        <span className="block truncate text-sm font-semibold text-slate-900">{currentSection}</span>
-                      </span>
-                    </span>
-                    <Menu aria-hidden="true" className="text-slate-500" />
-                  </Button>
-                </SheetTrigger>
-                <SheetContent
-                  side="bottom"
-                  className="max-h-[80dvh] overflow-y-auto overscroll-contain rounded-t-2xl pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
-                >
-                  <SheetHeader className="mb-4 text-left">
-                    <SheetTitle>작성 단계</SheetTitle>
-                  </SheetHeader>
-                  <SidebarStepper
-                    steps={SECTION_TITLES}
-                    currentStep={currentStep}
-                    completedSteps={completedSteps}
-                    onStepClick={(index) => {
-                      handleStepClick(index);
-                      setMobileStepsOpen(false);
-                    }}
-                  />
-                </SheetContent>
-              </Sheet>
-            </div>
-
-            {/* Main Content */}
-            <section id="certificate-form-content" aria-labelledby="certificate-step-title" className="min-w-0">
-              {/* Section Header */}
-              <div className="mt-7 mb-5 flex items-end justify-between gap-4 lg:mt-0">
-                <div>
-                  <span className="text-xs font-semibold text-blue-700 tabular-nums">
-                    단계 {currentStep + 1} / {SECTION_TITLES.length}
-                  </span>
-                  <h2
-                    id="certificate-step-title"
-                    className="mt-1 text-xl font-semibold tracking-tight text-balance text-slate-950 sm:text-2xl"
-                  >
-                    {currentSection}
-                  </h2>
-                </div>
-                <span className="hidden text-xs text-slate-500 sm:block">변경 내용 자동 저장</span>
-              </div>
-
-              {/* Global Notice Banner */}
-              <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">
-                <Info aria-hidden="true" className="mt-1 shrink-0 text-blue-600" size={15} />
-                <p>기본 서식을 먼저 완성합니다. 세부 문구나 예외 사항은 Excel 다운로드 후 수정해 주세요.</p>
-              </div>
-
-              {/* Section Notes */}
-              <SectionNotesCollapsible stepIndex={currentStep} />
-
-              {/* Section Content */}
-              <div>
-                {currentStep === 0 && <UserInfoSection />}
-                {currentStep === 1 && <BasicCreditsSection isLaterThan2021={isLaterThan2021} />}
-                {currentStep === 2 && <MajorCreditsSection />}
-                {currentStep === 3 && <NoCreditSection />}
-                {currentStep === 4 && <OtherCreditsSection />}
-                {currentStep === 5 && <ReviewSection />}
-              </div>
-
-              {/* Navigation Actions */}
-              <div className="mt-6 flex items-center justify-between gap-3 border-t border-slate-200 pt-5">
-                {currentStep > 0 && (
-                  <Button type="button" variant="outline" onClick={prevStep} className="shadow-none">
-                    <ChevronLeft aria-hidden="true" className="mr-2 h-4 w-4" />
-                    이전 단계
-                  </Button>
-                )}
-
-                {isLastStep ? (
-                  <Button type="button" size="lg" onClick={handleSubmit} className="ml-auto" variant="brand">
-                    <Check aria-hidden="true" className="mr-2 h-4 w-4" />
-                    제출하기
-                  </Button>
-                ) : (
-                  <Button type="button" variant="brand" onClick={nextStep} className="ml-auto">
-                    다음 단계
-                    <ChevronRight aria-hidden="true" className="ml-2 h-4 w-4" />
-                  </Button>
-                )}
-              </div>
-            </section>
-          </div>
-        </form>
-      </Form>
+      <NextSeo title="이수요건 확인서" description="졸업 이수요건 확인서를 성적표로 채웁니다" noindex />
+      {!ready ? (
+        <Loading />
+      ) : !parsed ? (
+        <>
+          <PageHeader title="졸업 이수요건 확인서" description="성적표를 올리면 공식 양식에 과목을 나눠 채워 드려요." />
+          <Button asChild size="lg">
+            <Link href="/dashboard/graduation/upload">성적표 올리기</Link>
+          </Button>
+          <p className="mt-4 text-sm leading-6 text-slate-600">
+            직접 적고 싶다면{' '}
+            <a
+              href="/templates/graduation_form_2026.xlsx"
+              download
+              className="text-blue-700 underline underline-offset-4"
+            >
+              빈 양식(2026년 7월 배포본)
+            </a>
+            을 받으세요.
+          </p>
+        </>
+      ) : allocation ? (
+        <Builder allocation={allocation} studentId={parsed.studentId ?? ''} />
+      ) : outcomeRegenerationError ? (
+        <div role="alert">
+          <PageHeader title="졸업 이수요건 확인서" />
+          <p className="text-sm text-red-800">과목을 나누지 못했어요. 네트워크 연결을 확인하고 다시 시도해 주세요.</p>
+          <Button type="button" variant="outline" className="mt-4" onClick={() => void regenerateOutcome()}>
+            다시 시도
+          </Button>
+        </div>
+      ) : (
+        <Loading />
+      )}
     </DashboardPageShell>
   );
 }
 
-CertificateBuilder.getLayout = graduationLayout;
+function Loading() {
+  return (
+    <div role="status" aria-label="확인서를 채우는 중">
+      <PageHeader title="졸업 이수요건 확인서" />
+      <Skeleton className="h-40 w-full rounded-xl" />
+      <Skeleton className="mt-8 h-96 w-full rounded-xl" />
+    </div>
+  );
+}
+
+function Builder({ allocation, studentId }: { allocation: CertificateAllocation[]; studentId: string }) {
+  const {
+    userMajor,
+    userMinors,
+    doubleMajors,
+    advancedMajor,
+    entryYear: storedYear,
+    gradStatus,
+  } = useGraduationStore();
+  const store = useCertificateStore();
+  const { profile, overrides, plannedThesis, setProfile, update, moveCourse } = store;
+  const { toast } = useToast();
+  const [exporting, setExporting] = useState(false);
+
+  const entryYear = storedYear ?? (Number(studentId.slice(0, 4)) || 2020);
+  const majorName = labelOf(MAJOR_OPTIONS, userMajor);
+  const minors = userMinors.slice(0, 3).map((code) => labelOf(MINOR_OPTIONS, code));
+  const doubles = doubleMajors.slice(0, 2).map((code) => labelOf(MAJOR_OPTIONS, code));
+  const rows = useMemo(
+    () => rowsFor({ entryYear, minors: minors.length, doubleMajors: doubles.length }),
+    [entryYear, minors.length, doubles.length],
+  );
+
+  const hasThesis2 = allocation.some((item) => /9103$/.test(item.courseCode));
+  const planned = plannedThesis && !hasThesis2;
+  const allocations = useMemo(() => {
+    const visible = new Set(rows.map((row) => row.key));
+    const moved = allocation.map((item) => {
+      const target = overrides[item.id];
+      return target && visible.has(target) ? { ...item, row: target } : item;
+    });
+    if (!planned) return moved;
+    const { graduationYear, graduationMonth } = profile;
+    return [
+      ...moved,
+      {
+        id: 'planned-thesis',
+        courseCode: `${userMajor}9103`,
+        courseName: '학사논문연구 II',
+        // 8월 졸업은 그해 1학기, 2월 졸업은 전해 2학기에 듣는다.
+        year: graduationMonth === 8 ? graduationYear : graduationYear - 1,
+        semester: graduationMonth === 8 ? '1' : '2',
+        amount: 3,
+        inProgress: true,
+        row: 'thesis' as const,
+      },
+    ];
+  }, [allocation, overrides, planned, profile, rows, userMajor]);
+
+  const sums = useMemo(() => sumByRow(allocations), [allocations]);
+  const issues = useMemo(() => {
+    // 줄별 학점만으로는 필수과목과 부전공·복수전공 충족을 알 수 없어 졸업요건 판정을 함께 보여준다.
+    const unmet = (gradStatus?.fineGrainedRequirements ?? []).filter(
+      (r) => r.importance === 'must' && r.status === 'unsatisfied',
+    );
+    const programs = Array.from(new Set(unmet.flatMap((r) => (r.program ? [r.program.label] : []))));
+    return [
+      ...findIssues(sums, { entryYear, major: userMajor, advancedMajor }),
+      ...(unmet.some((r) => r.id.startsWith('major-mandatory-rule-'))
+        ? [{ row: 'majorRequired' as const, message: '전공 필수과목을 아직 다 듣지 않았어요.' }]
+        : []),
+      ...programs.map((name) => ({ message: `${name} 요건을 아직 채우지 못했어요.` })),
+    ];
+  }, [sums, entryYear, userMajor, advancedMajor, gradStatus]);
+  const total = sumCredits(sums);
+  const programNames = Object.fromEntries([
+    ...minors.map((name, i) => [`minor${i + 1}`, `부전공 ${name}`]),
+    ...doubles.map((name, i) => [`double${i + 1}`, `복수전공 ${name}`]),
+  ]);
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const { buildOfficialForm, officialFormName, OFFICIAL_FORM_PATH } =
+        await import('@/features/certificate/official-form');
+      const response = await fetch(OFFICIAL_FORM_PATH);
+      if (!response.ok) throw new Error('template');
+      const bytes = await buildOfficialForm(await response.arrayBuffer(), {
+        ...profile,
+        affiliation: profile.affiliation || majorName,
+        entryYear,
+        studentNumber: studentId,
+        minors,
+        doubleMajors: doubles,
+        advancedMajor: advancedMajor ? majorName : '',
+        sums,
+        summerSession: store.summerSession,
+        studyAbroad: store.studyAbroad,
+      });
+      const url = URL.createObjectURL(
+        new Blob([bytes as unknown as BlobPart], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        }),
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = officialFormName(profile);
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast({
+        title: '엑셀 파일을 만들지 못했어요',
+        description: '입력한 내용은 그대로 있어요. 다시 눌러 주세요.',
+        variant: 'destructive',
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="졸업 이수요건 확인서"
+        description="2026년 7월 양식이에요. 줄을 누르면 과목을 다른 칸으로 옮길 수 있어요."
+      />
+
+      <div className="space-y-12">
+        <section aria-labelledby="applicant">
+          <h2 id="applicant" className="text-lg font-bold text-slate-950">
+            신청자 정보
+          </h2>
+          <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-2">
+              <Label htmlFor="graduation-term">졸업 시기</Label>
+              <NativeSelect
+                id="graduation-term"
+                value={`${profile.graduationYear}-${profile.graduationMonth}`}
+                onChange={(event) => {
+                  const [year, month] = event.target.value.split('-').map(Number);
+                  setProfile({ graduationYear: year, graduationMonth: month as 2 | 8 });
+                }}
+              >
+                {[0, 1, 2, 3]
+                  .map((offset) => new Date().getFullYear() + offset)
+                  .flatMap((year) => [`${year}-2`, `${year}-8`])
+                  .map((value) => (
+                    <option key={value} value={value}>
+                      {value.replace('-', '년 ')}월
+                    </option>
+                  ))}
+              </NativeSelect>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="affiliation">소속</Label>
+              <Input
+                id="affiliation"
+                value={profile.affiliation || majorName}
+                onChange={(event) => setProfile({ affiliation: event.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="name">성명</Label>
+              <Input
+                id="name"
+                autoComplete="name"
+                value={profile.name}
+                onChange={(event) => setProfile({ name: event.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="contact">연락처</Label>
+              <Input
+                id="contact"
+                type="tel"
+                autoComplete="tel"
+                value={profile.contact}
+                onChange={(event) => setProfile({ contact: event.target.value })}
+              />
+            </div>
+            <p className="text-muted-foreground text-sm sm:col-span-2 lg:col-span-4">
+              {[
+                `학번 ${studentId}`,
+                minors.length > 0 && `부전공 ${minors.join(', ')}`,
+                doubles.length > 0 && `복수전공 ${doubles.join(', ')}`,
+                advancedMajor && '심화전공',
+              ]
+                .filter(Boolean)
+                .join(', ')}{' '}
+              <Link href="/dashboard/graduation/upload" className="text-blue-700 underline underline-offset-4">
+                고치기
+              </Link>
+            </p>
+          </div>
+        </section>
+
+        <section aria-labelledby="credits">
+          <h2 id="credits" className="text-lg font-bold text-slate-950">
+            이수학점
+          </h2>
+          {!hasThesis2 && (
+            <label
+              htmlFor="planned-thesis"
+              className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-800"
+            >
+              <Checkbox
+                id="planned-thesis"
+                checked={plannedThesis}
+                onCheckedChange={(checked) => update({ plannedThesis: checked === true })}
+              />
+              졸업하는 학기에 학사논문연구 II를 들어요
+            </label>
+          )}
+          <div className="mt-3">
+            <CreditTable
+              rows={rows}
+              allocations={allocations}
+              sums={sums}
+              issues={issues}
+              overrides={overrides}
+              programNames={programNames}
+              entryYear={entryYear}
+              onMove={moveCourse}
+            />
+          </div>
+        </section>
+
+        <details className="group">
+          <summary className="cursor-pointer py-2 text-lg font-bold text-slate-950 pointer-fine:py-0">
+            해외대학에서 인정받은 학점
+          </summary>
+          <p className="mt-2 max-w-[65ch] text-sm leading-6 text-slate-600">
+            양식 아래쪽 문장에 들어가고 합계에는 더하지 않아요.
+          </p>
+          <div className="mt-4 grid gap-6 lg:grid-cols-2">
+            <OverseasFields
+              id="summer"
+              title="여름학기 파견"
+              value={store.summerSession}
+              onChange={(summerSession) => update({ summerSession })}
+            />
+            <OverseasFields
+              id="sap"
+              title="Study Abroad Program"
+              value={store.studyAbroad}
+              onChange={(studyAbroad) => update({ studyAbroad })}
+            />
+          </div>
+        </details>
+      </div>
+
+      <p className="mt-6 max-w-[70ch] text-sm text-slate-600">
+        날짜와 서명은 출력한 뒤 적고, 이수구분이 애매한 과목은 단과대학 교학팀에 확인하세요.
+      </p>
+
+      <StickyActions>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div role="status">
+            <p>
+              총 <strong>{total.total}</strong>학점
+            </p>
+            {issues.length > 0 && (
+              <details className="text-sm">
+                <summary className="-my-1 py-3 pointer-fine:my-0 pointer-fine:py-0">
+                  <span className="pen-mark font-bold">확인할 항목 {issues.length}개</span>
+                </summary>
+                <ul className="mt-1 list-disc pl-5">
+                  {issues.map((issue) => (
+                    <li key={issue.message}>{issue.message}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+          <Button type="button" size="lg" className="w-full sm:w-auto" onClick={handleExport} disabled={exporting}>
+            <Download aria-hidden="true" />
+            {exporting ? '만드는 중…' : '엑셀로 받기'}
+          </Button>
+        </div>
+      </StickyActions>
+    </>
+  );
+}
+
+function OverseasFields({
+  id,
+  title,
+  value,
+  onChange,
+}: {
+  id: string;
+  title: string;
+  value: OverseasCredit;
+  onChange: (value: OverseasCredit) => void;
+}) {
+  const fields = [
+    ['university', '파견대학'],
+    ['subjects', '교과목명'],
+    ['semester', '파견학기'],
+  ] as const;
+  return (
+    <fieldset className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+      <legend className="px-1 text-sm font-bold text-slate-950">{title}</legend>
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-credits`}>인정 학점</Label>
+        <Input
+          id={`${id}-credits`}
+          type="number"
+          min={0}
+          max={30}
+          value={value.credits || ''}
+          onChange={(event) => onChange({ ...value, credits: Number(event.target.value) || 0 })}
+        />
+      </div>
+      {fields.map(([key, label]) => (
+        <div key={key} className="space-y-2">
+          <Label htmlFor={`${id}-${key}`}>{label}</Label>
+          <Input
+            id={`${id}-${key}`}
+            value={value[key]}
+            onChange={(event) => onChange({ ...value, [key]: event.target.value })}
+          />
+        </div>
+      ))}
+    </fieldset>
+  );
+}

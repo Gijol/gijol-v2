@@ -1,6 +1,9 @@
+import { semesterOrder } from '@utils/course/semester';
 import type { UserTakenCourseListType, TakenCourseType, CourseGradeStatus } from '../../domain/types';
 import { RECOGNITION_AREAS } from '../../domain/credit-recognition';
 import { isEarnedCreditCourse } from '@utils/course/credits';
+import { HUMANITIES_CODE_PREFIXES } from '../../domain/constants';
+import { COURSE_EQUIVALENCY_CATALOG } from '../../domain/rule-catalog/course-equivalencies';
 
 export interface ValidationResult {
   ok: boolean;
@@ -80,6 +83,26 @@ export const validateTakenCourses = (input: UserTakenCourseListType): Validation
 
   return { ok: true, value: input };
 };
+
+/**
+ * 같은 과목을 다른 코드로 재수강한 경우(GS2544 → HS2544, GS2001 → MM2001)를 하나로 묶는 키.
+ * 번호만 같은 다른 과목이 있으므로 과목명까지 같을 때만 묶는다.
+ */
+function retakeKey(course: TakenCourseType): string {
+  const code = course.courseCode;
+  const name = course.courseName.toLowerCase().replace(/[\s·:,()]/g, '');
+  const prefix = code.match(/^[A-Z]+/)?.[0] ?? '';
+  if (!name) return code;
+  if (HUMANITIES_CODE_PREFIXES.has(prefix) && /^[A-Z]+\d{4}$/.test(code) && Number(code.slice(-4)) >= 2500)
+    return `humanities:${code.slice(-4)}:${name}`;
+  const relation = COURSE_EQUIVALENCY_CATALOG.find((item) => {
+    if (item.relation === 'substitute') return false;
+    const codes: readonly string[] =
+      'courseCodes' in item ? item.courseCodes : [item.fromCourseCode, item.toCourseCode];
+    return codes.includes(code);
+  });
+  return relation ? `${relation.id}:${name}` : code;
+}
 
 /**
  * Normalizes values (trim strings, standardize semester names).
@@ -170,24 +193,25 @@ export const normalizeTakenCourses = (input: UserTakenCourseListType): UserTaken
       return;
     }
 
-    if (validMap.has(code)) {
-      const existing = validMap.get(code)!;
+    const key = retakeKey(course);
+    if (validMap.has(key)) {
+      const existing = validMap.get(key)!;
       const currentRank = getRank(course.grade || '');
       const existingRank = getRank(existing.grade || '');
 
       // Keep the one with higher rank
       if (currentRank > existingRank) {
-        validMap.set(code, course);
+        validMap.set(key, course);
       } else if (currentRank === existingRank) {
         // Tie-breaker: prefer recent year/semester
         if (course.year > existing.year) {
-          validMap.set(code, course);
-        } else if (course.year === existing.year && course.semester > existing.semester) {
-          validMap.set(code, course);
+          validMap.set(key, course);
+        } else if (course.year === existing.year && semesterOrder(course.semester) > semesterOrder(existing.semester)) {
+          validMap.set(key, course);
         }
       }
     } else {
-      validMap.set(code, course);
+      validMap.set(key, course);
     }
   });
 
